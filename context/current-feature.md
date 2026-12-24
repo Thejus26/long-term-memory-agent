@@ -1,16 +1,75 @@
-# Current Feature
+# Current Feature: embedding-client
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Run /feature load to populate goals from a spec or inline description -->
+Spec: `context/specs/06-embedding-client.md` (roadmap Sprint 2, Task 2.1). Branch: `feature/embedding-client`. Estimate: 4.5 h.
+
+### Deliverables
+
+1. **M1, research and pins** (first, since it settles the design):
+   - `docs/embeddings.md` (new folder): model download, cache location, vector size, input length limit, and whether queries and passages are embedded differently, each with source and date. Confirm that 500-character facts (`MAX_MEMORY_CHARS`) fit the input limit.
+   - `requirements.txt`: pin `fastembed` and `numpy` (versions that support Python 3.10+).
+2. **M2, client**:
+   - `src/study_buddy/embeddings.py`: `EmbeddingClient` protocol and a `fastembed` implementation.
+   - `src/study_buddy/config.py`: model cache folder under `data/` (proposed `data/models`).
+   - `tests/fakes.py`: `FakeEmbedder` satisfies the protocol under mypy. `tests/test_fakes.py` calls `embed()` today and changes with it.
+3. **M3, tests**: `tests/test_embeddings.py`.
+4. `README.md`: known limit, the model is English only.
+
+### Key signatures
+
+```python
+class EmbeddingClient(Protocol):
+    @property
+    def model_name(self) -> str: ...
+    def embed_passage(self, text: str) -> list[float]: ...  # raises EmbeddingError
+    def embed_query(self, text: str) -> list[float]: ...  # raises EmbeddingError
+```
+
+Existing code this touches:
+- `config.py`: `Settings.embedding_model` (env `EMBEDDING_MODEL`, default `DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"`) already exists.
+- `errors.py`: `EmbeddingError(StudyBuddyError)` already exists.
+- `tests/fakes.py`: `FakeEmbedder(dim=64).embed(text) -> list[float]`, no `model_name` yet.
+
+### Errors
+
+- Any load or embed failure, including an unknown model name (on first use) and a half-downloaded cache, raises `EmbeddingError` with a fixed message and no host path. A load failure says the model could not be loaded.
+- Nothing catches it yet. Spec 07 (store) and spec 10 (recall check) are the first callers.
+
+### Tool schema
+
+None. This feature adds no tool.
+
+### Test scenarios (model stubbed, no download)
+
+- `embed_passage` and `embed_query` each return a `list[float]`.
+- Creating the client and reading `model_name` load nothing.
+- Many calls load the model once.
+- A load failure raises `EmbeddingError`; its message has no host path.
+- An embed failure raises `EmbeddingError`; its message has no host path or input text.
+- `FakeEmbedder` satisfies `EmbeddingClient`.
+
+### Done when
+
+- `pytest`, `ruff check`, `ruff format --check` and `mypy src` pass, and the default test run downloads nothing.
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements -->
+- **Boundaries**: `embeddings.py` may import `config` and `errors`. No SQLite and no vector comparison (spec 07). No hosted API, batching or recall-quality judging (spec 10).
+- **Lazy load**: the model loads on the first embed call. Importing `fastembed` inside the loader too keeps startup cheap for sessions that only list memories (inferred).
+- **Return type**: plain `list[float]`, so `numpy` does not appear in the protocol.
+- **Privacy**: no text leaves the machine; the only network use is the model download. Never log the text being embedded. Research should check whether `fastembed` contacts the network when the model is already cached.
+- **Errors and paths**: do not chain the library's exception into `EmbeddingError`, because its text may hold the cache path (project standard).
+- **Empty text**: allowed here; callers refuse empty facts.
+- **Long text**: the model cuts it.
+- **Half-downloaded cache**: the user deletes the cache folder.
+- **Cache path**: `data/` is already git-ignored. A relative path depends on the working folder, the same limit `README.md` records for `MEMORY_DB`.
+- **Typing**: add a narrow mypy override only if `fastembed` has no type hints.
+- **Open question**: spec 03 assumed one `embed(text)`; this spec uses two methods. If research shows no difference for this model, both may do the same work.
 
 ## History
 

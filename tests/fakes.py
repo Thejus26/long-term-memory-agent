@@ -93,12 +93,18 @@ class FakeLLM:
 class FakeEmbedder:
     """Deterministic bag-of-words hashed embedder using hashlib (never hash())."""
 
-    def __init__(self, dim: int = 64) -> None:
+    def __init__(self, dim: int = 64, model_name: str = "fake-embedder") -> None:
         if dim <= 0:
             raise ValueError("dim must be positive")
         self.dim = dim
+        self._model_name = model_name
 
-    def embed(self, text: str) -> list[float]:
+    @property
+    def model_name(self) -> str:
+        """Return the configured fake model name."""
+        return self._model_name
+
+    def _embed(self, text: str) -> list[float]:
         """Return a unit-length bag-of-words vector, or all zeros for text with no words."""
         tokens = _TOKEN_RE.findall(text.casefold())
         if not tokens:
@@ -112,6 +118,14 @@ class FakeEmbedder:
         if norm == 0.0:
             return vec
         return [v / norm for v in vec]
+
+    def embed_passage(self, text: str) -> list[float]:
+        """Embed a passage deterministically."""
+        return self._embed(text)
+
+    def embed_query(self, text: str) -> list[float]:
+        """Embed a query deterministically."""
+        return self._embed(text)
 
 
 def assert_history_valid(messages: Sequence[Message]) -> None:

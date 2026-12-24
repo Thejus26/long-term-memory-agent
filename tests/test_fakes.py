@@ -95,24 +95,24 @@ def test_fake_llm_builders_and_errors() -> None:
 
 def test_fake_embedder_deterministic_and_similarity() -> None:
     embedder = FakeEmbedder()
-    q = embedder.embed("torque rotational force physics")
-    torque = embedder.embed("torque depends on lever arm and force")
-    bio = embedder.embed("mitochondria cell respiration biology")
+    q = embedder.embed_query("torque rotational force physics")
+    torque = embedder.embed_passage("torque depends on lever arm and force")
+    bio = embedder.embed_passage("mitochondria cell respiration biology")
 
     assert _cosine(q, torque) > _cosine(q, bio)
-    assert embedder.embed("same words here") == embedder.embed("here same words")
-    zero = embedder.embed("   ")
+    assert embedder.embed_passage("same words here") == embedder.embed_passage("here same words")
+    zero = embedder.embed_query("   ")
     assert zero == [0.0] * embedder.dim
     assert math.isclose(math.sqrt(sum(v * v for v in q)), 1.0, rel_tol=1e-6)
 
 
 def test_fake_embedder_bucket_is_stable_across_runs() -> None:
     bucket = int.from_bytes(hashlib.sha256(b"torque").digest()[:4], "big") % 64
-    assert FakeEmbedder().embed("torque")[bucket] == 1.0
+    assert FakeEmbedder().embed_passage("torque")[bucket] == 1.0
 
 
 def test_fake_embedder_handles_non_ascii_words() -> None:
-    assert any(FakeEmbedder().embed("物理"))
+    assert any(FakeEmbedder().embed_passage("物理"))
 
 
 def test_assert_history_valid_accepts_good_history() -> None:

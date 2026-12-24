@@ -16,6 +16,7 @@ from dotenv import dotenv_values
 from study_buddy.errors import ConfigError
 
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+DEFAULT_MODEL_CACHE_DIR = Path("data/models")
 DEFAULT_MEMORY_DB = Path("data/memory.db")
 DEFAULT_MAX_ITERATIONS = 10
 DEFAULT_TOP_K = 5
