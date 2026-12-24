@@ -105,7 +105,19 @@ At most `MAX_PROFILE_FACTS` (10) active memories: `goal`, `exam_date` and `weak_
 Today's date is separate from the block: the `system` text ends with it on every model call, with or without memories. It is the app's own value; stored text never goes into `system`.
 
 ### 4.5 Never store
-Passwords, API keys, ID numbers, payment numbers, and health or other sensitive personal details. Two layers: the system prompt tells the model not to save them, and `save_memory` rejects recognizable patterns in code. The code check is best-effort and cannot recognize every sensitive sentence; say so in the README. It also only controls what is **stored**: whatever the user types still goes to the LLM provider.
+Passwords, API keys, ID numbers, payment numbers, and health or other sensitive personal details. Two layers: the system prompt tells the model not to save them, and `save_memory` rejects recognizable patterns in code (`study_buddy.privacy.find_sensitive`). The code check is best-effort and cannot recognize every sensitive sentence; say so in the README. It also only controls what is **stored**: whatever the user types still goes to the LLM provider.
+
+Confirmed pattern list (decided 2026-12-24):
+
+| Kind | Detected by |
+|---|---|
+| API keys and tokens | `sk-`, `gsk_`, `AIza`, `ghp_` followed by at least 16 token characters, not preceded by a letter or digit; private key blocks, including PGP |
+| Passwords | "password", "passcode" or "PIN" followed by "is", ":" or "=" and a value, including config and JSON forms; "my password's" and a value |
+| Payment numbers | 13 to 19 digits, in groups split by spaces or dashes (groups before the last hold 4 to 6 digits), passing the Luhn check; decimals are skipped |
+| ID numbers | none: no country named, so only the model prompt guards them |
+| Health and other sensitive details | a short list of first-person statements, such as "I was diagnosed with" or "I have been diagnosed with"; "I have <condition>" followed by a study word (biology, quiz, exam and the like) passes |
+
+Known gaps: disguised, split or encoded secrets; key formats with other prefixes (such as `AKIA` or `github_pat_`); wording such as "the password for my email is x"; non-English text; ID numbers; sensitive sentences outside the first-person list, including a health statement followed by a study word ("I have diabetes test results"). Accepted false positives: a random number that passes Luhn, "my password is long", and formulas such as "Pin = Pout + losses".
 
 ### 4.6 Forgetting
 - A superseded memory is kept but never searched or loaded.

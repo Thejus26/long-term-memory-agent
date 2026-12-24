@@ -1,16 +1,63 @@
-# Current Feature
+# Current Feature: never-store-filter
+
+Spec: `context/specs/08-never-store-filter.md` (roadmap Sprint 2, task 2.3). Branch: `feature/never-store-filter`. Estimate: 5 h.
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Run /feature load to load a feature spec -->
+**Deliverables**
+
+1. `context/coding-standards.md` section 4.5: the confirmed pattern list and its known gaps (subtask 2.3.1).
+2. `src/study_buddy/privacy.py`: `find_sensitive` and its pattern table (subtask 2.3.2).
+3. `tests/test_privacy.py`: fake secrets and false-positive cases (subtask 2.3.3).
+4. `README.md`: the check is best-effort, with its known gaps.
+
+**Confirmed pattern list** (decided by the user, 2026-12-24)
+
+| Kind | Detected by |
+|---|---|
+| API keys and tokens | `sk-`, `gsk_`, `AIza`, `ghp_` followed by a long token; private key blocks |
+| Passwords | "password", "passcode" or "PIN" followed by "is", ":" or "=" and a value |
+| Payment numbers | 13 to 19 digits, spaces or dashes allowed, passing the Luhn check |
+| ID numbers | none: no country named, so only the model prompt guards them |
+| Health and other sensitive details | a short list of first-person statements, such as "I was diagnosed with" |
+
+**Key signature**
+
+```python
+def find_sensitive(text: str) -> str | None: ...
+```
+
+Returns a short label for the first match, or `None`. The label names the kind only, never the matched text. Matching ignores case.
+
+**Errors**: none raised. `save_memory` (roadmap task 3.2) turns a label into a "refused" observation.
+
+**Tool schema**: none; this is not a tool.
+
+**Test scenarios**
+
+- Each prefix with a fake token, and a fake private key block, is detected.
+- "password is X", "passcode: X" and "PIN=1234" are detected, in mixed case.
+- A test card number is detected plain, in groups of four with spaces, and with dashes.
+- Each first-person health statement is detected.
+- No label contains any part of the matched text.
+- These return `None`: empty text, "My exam is on 14 January", chapter and page numbers, a score, a long physics constant, "revise password hashing", "I keep mixing up the symptoms of diabetes in biology", a digit run that fails Luhn.
+- A long or odd input (long digit, space and dash runs) returns quickly.
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements -->
+- `privacy.py` imports only the standard library (`re`) and logs nothing. It imports nothing from the package.
+- Regexes must be bounded, with no nested quantifiers, so matching time stays roughly linear.
+- Match key prefixes at a word boundary, so words such as "task-" do not count as `sk-`.
+- The Luhn check must not pick up the decimal digits of a constant such as `3.14159265358979`.
+- Known gaps: disguised, split or encoded secrets; non-English text; ID numbers; sensitive sentences outside the first-person list.
+- Accepted false positives: a random number that passes Luhn, and "my password is long" (a word after "is" counts as a value).
+- The filter controls storage only. What the user types still reaches the provider.
+- Out of scope: the system-prompt instruction (roadmap task 5.1) and any model-based classification.
+- Tests use fake secrets only and never touch `data/`.
 
 ## History
 

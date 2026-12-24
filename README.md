@@ -16,6 +16,7 @@ Deciding what to remember, how to retrieve it, and when to forget.
 - With no network and no cached model, each embedding attempt waits about 40 seconds before failing.
 - Supported Python is 3.10 to 3.13: the pinned `numpy` does not work with `fastembed` on 3.14.
 - Backups of `data/` still hold deleted facts (only the active database file overwrites deleted rows).
+- The never-store filter (`study_buddy.privacy.find_sensitive`) is best-effort and only controls what is stored (what you type still goes to the LLM provider). It detects API keys with the `sk-`, `gsk_`, `AIza` and `ghp_` prefixes, private key blocks, passwords and PINs written with a value, card numbers that pass the Luhn check, and a few first-person health statements. Known gaps: disguised, split or encoded secrets; other key formats; non-English text; ID numbers; and sensitive sentences outside its short lists. It can also refuse harmless text, such as "my password is long" or a random number that passes the Luhn check.
 
 ## Notes: what failed / what I learned
 - (fill in as you build)
