@@ -91,14 +91,14 @@ This is the standard workflow used for every feature, tool, or bug fix:
 Review code periodically against [`coding-standards.md`](coding-standards.md), specifically ensuring:
 
 - **Memory safety & privacy**:
-  - The model can only save and search. No path lets it delete or rewrite a memory.
+  - The model can only save and search. No path lets it delete or rewrite a memory. Only the CLI delete and wipe-all commands remove rows: delete after a confirmation, wipe-all after a typed confirmation word.
   - Superseded and deleted memories are never recalled.
   - Secrets and sensitive details are refused before anything is written.
   - SQL uses bound parameters only.
 - **Agent-Loop Correctness**:
   - The loop is bounded by `MAX_ITERATIONS` and ends cleanly on a final answer.
   - Every tool request has a matching tool result in the history, in the right order.
-  - Saves per turn are limited by `MAX_SAVES_PER_TURN`.
+  - Saves per turn are limited by `MAX_SAVES_PER_TURN`. History sent to the model is capped at `MAX_HISTORY_TURNS` user turns.
 - **Tool Safety**:
   - No `eval`, `exec`, `os.system`, `shell=True`, `pickle.loads` or `yaml.load` on model-controlled input or external content.
   - Tool arguments are validated against the tool's JSON schema before execution.

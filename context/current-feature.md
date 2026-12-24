@@ -1,16 +1,44 @@
-# Current Feature
+# Current Feature: record-planning-decisions
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Use `/feature load` to populate goals from a spec or inline description. -->
+Spec: `context/specs/05-record-planning-decisions.md` (roadmap task 1.5). Branch: `docs/record-planning-decisions`. Estimate: 2.5 h. Documents only.
+
+**M1: overview (1.5.1)**, `context/project-overview.md`. Each item appears once.
+
+- [ ] In scope: `event_date` (required for `exam_date` facts); today's date given to the model, past exams marked "(past)" but kept; at most `MAX_HISTORY_TURNS` (10) user turns sent to the model; `--export-memories` (JSON to standard output); `--wipe-memories` (after a typed confirmation); a replaced fact reported to the model as outdated.
+- [ ] Out of scope: web or GUI, voice, multiple users, sync, quizzes, study-plan generation, editing a fact, restoring a replaced fact, memory on/off comparison.
+- [ ] Success measures: the right fact in search results for 8 of 10 questions; every cross-session scenario passes 3 of 3 live runs.
+- [ ] Profile orders upcoming exams soonest first.
+
+**M2: context docs and agent guides (1.5.2)**
+
+- [ ] `context/coding-standards.md`: `event_date` in 4.1 and 4.2; profile date rules in 4.4; history cap in section 6; wipe-all as the second confirmed delete path in sections 3 and 4.6.
+- [ ] `context/project-structure.md`: date field, today's date passed into the agent, history trimming, the two new flags.
+- [ ] `context/code-build.md`: `--export-memories`, `--wipe-memories`, `MAX_HISTORY_TURNS`.
+- [ ] `CLAUDE.md` and `AGENTS.md`: scope lines and principles match the overview, including the second delete path.
+
+**M3: agent rules and checks (1.5.2)**
+
+- [ ] `.claude/rules/python-standards.md` and `.agents/rules/python-standards.md`: same rules, still identical.
+- [ ] `.claude/agents/code-scanner.md` and `.agents/agents/code-scanner/agent.md`: delete and wipe methods allowed only from `cli.py` with a confirmation (inferred).
+- [ ] `context/ai-interaction.md`: review checklist matches the new rules (inferred).
+- [ ] Search check: each added name is in the documents that own it; no sentence says only one command may delete; the two `python-standards.md` copies show no difference.
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements. -->
+- **Names and limits** (same in every document): `event_date` = `YYYY-MM-DD`, required when category is `exam_date`; `MAX_HISTORY_TURNS` = user turns sent to the model, default 10; `--export-memories` = all memories as JSON, without embeddings; `--wipe-memories` = delete every memory after a typed confirmation.
+- **Honesty**: behaviors not built yet are described as planned.
+- **Traceability**: each change matches a "Planning Answers" line or an added task in `context/specs/spec-roadmap.md`. Do not reword decisions that no answer changed.
+- **Non-goals**: no code or tests; no per-category profile cap (task 2.8); no `README.md` changes (tasks 5.6, 5.12); no roadmap rewrite.
+- Read each document before editing and keep the user's changes.
+- `.claude/` and `.agents/` are git-ignored, so their changes will not appear in the commit. Say so when reporting.
+- Errors, tool schema, signatures and pytest cases: not applicable. Verification is by search.
+- **Unconfirmed**: soonest first for `exam_date` replaces "newest first" for that category only (past exams after upcoming ones, assumed). Confirm before building task 2.4; it is recorded here as the spec says.
 
 ## History
 

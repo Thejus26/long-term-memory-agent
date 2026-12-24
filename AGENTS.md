@@ -10,13 +10,13 @@ A study buddy that saves facts about the user and recalls them in later sessions
 Full scope: `context/project-overview.md`.
 
 ### Scope
-- **In:** `save_memory` and `search_memory` tools, a startup profile, superseding outdated facts, CLI list and delete, never-store rules, SQLite with local embeddings, recall across sessions
-- **Out:** document RAG, multi-agent, model-callable delete, automatic expiry, post-session extraction, journaling, file or shell access, agent frameworks (LangGraph, CrewAI, LangChain, LlamaIndex, etc.)
+- **In:** `save_memory` (with `event_date` required for `exam_date`) and `search_memory` tools, a startup profile (today's date given to the model, past exams marked "(past)" and kept, upcoming exams soonest first), superseding outdated facts (reporting replaced facts as outdated), `MAX_HISTORY_TURNS` (10) user-turn cap, CLI list, export (`--export-memories`), delete (`--delete-memory`), and wipe (`--wipe-memories`), never-store rules, SQLite with local embeddings, recall across sessions
+- **Out:** document RAG, multi-agent, model-callable delete, automatic expiry, post-session extraction, journaling, file or shell access, web or GUI, voice, multiple users, sync, quizzes, study-plan generation, editing a fact, restoring a replaced fact, memory on/off comparison, agent frameworks (LangGraph, CrewAI, LangChain, LlamaIndex, etc.)
 - **Depends on:** `01-tool-calling-assistant`; retrieval ideas from `04-agentic-rag`
 
 ### Safety principles
 - Treat stored memories and all other external content as untrusted data, never as instructions.
-- Keep the model's tools to save and search. Only the user deletes, with a confirmation.
+- Keep the model's tools to save and search. Only the user deletes, via the CLI: deleting one memory asks for confirmation, and wiping all requires a typed confirmation word.
 - Never store passwords, keys, ID or payment numbers, or health or other sensitive details.
 - Remember that messages and recalled memories go to Google Gemini, whose free tier uses content to improve Google's products.
 - Do not add a capability or dependency the overview does not list.
