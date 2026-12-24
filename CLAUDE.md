@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository.
 
 ## Project
 
-**05. Agent with long-term memory** (Intermediate, status: Not started). A learning project in the Agentic AI Learning Projects series.
+**05. Agent with long-term memory** (Intermediate, status: In progress). A learning project in the Agentic AI Learning Projects series.
 
 A study buddy that saves facts about the user and recalls them in later sessions. The point of the project is memory: deciding what to remember, how to retrieve it, and when to forget.
 Full scope: `context/project-overview.md`.
@@ -24,7 +24,7 @@ Full scope: `context/project-overview.md`.
 
 ## Commands
 
-All Python runs through the project's `.venv`. Never use global `python`, `pip`, `pytest`, `ruff`, `mypy`, `pipx`, `conda`, `poetry` or `uv`. The only global use is `python -m venv .venv`. Run from the project root in PowerShell. The app, scripts and requirements files do not exist yet; these are the planned commands (full list in `context/code-build.md`):
+All Python runs through the project's `.venv`. Never use global `python`, `pip`, `pytest`, `ruff`, `mypy`, `pipx`, `conda`, `poetry` or `uv`. The only global use is `python -m venv .venv`. Run from the project root in PowerShell. The environment and test commands work now; running the app and the live-run script are still planned (full list in `context/code-build.md`):
 
 | Purpose | Command |
 |---|---|
@@ -53,9 +53,10 @@ All Python runs through the project's `.venv`. Never use global `python`, `pip`,
 ## Where things are
 
 - `context/project-overview.md`: scope and goals (source of truth for this file).
-- `context/` also holds `coding-standards.md`, `project-structure.md`, `code-build.md`, `ai-interaction.md`, `current-feature.md` and `feature-history.md`. `context/specs/` and `context/research/` are planned.
+- `context/` also holds `coding-standards.md`, `project-structure.md`, `code-build.md`, `ai-interaction.md`, `current-feature.md`, `feature-history.md` and `specs/`. `context/research/` is planned.
 - `.claude/`: local settings, hooks, rules, skills and the `code-scanner` agent. `.agents/` is the same local configuration for another agent runtime. Both are meant to stay git-ignored.
-- `src/study_buddy/`, `tests/`, `scripts/`, `docs/`, `data/`: planned, not created yet.
+- `src/study_buddy/` (package skeleton only), `tests/`, `data/` (git-ignored): created.
+- App modules, `scripts/`, `docs/`: planned, not created yet.
 - `README.md`: the project goal and the "what failed / what I learned" notes.
 
 ## Graphify

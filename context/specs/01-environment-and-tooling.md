@@ -3,7 +3,7 @@
 - **Roadmap source**: `spec-roadmap.md`, Sprint 1 > Task 1.1 (subtasks 1.1.1 to 1.1.6)
 - **Branch**: `feature/environment-and-tooling` if the project stays in the series repository. If it gets its own repository, the work becomes the first commit on `main` (see requirement 12).
 - **Estimate**: 5 h
-- **Status**: Not started
+- **Status**: In progress
 
 ## 1. Overview
 

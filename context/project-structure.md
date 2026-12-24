@@ -4,7 +4,7 @@
 - **Component**: Architecture, Repository Layout & Module Organization
 - **Reference Documents**: [`project-overview.md`](project-overview.md), [`coding-standards.md`](coding-standards.md), [`code-build.md`](code-build.md), [`ai-interaction.md`](ai-interaction.md)
 - **Target Architecture**: Small Python 3.10+ package with a hand-written tool-calling loop (no framework), reusing the core loop from project 01, plus a persistent memory store
-- **Status**: Proposed layout. No code exists yet. Module names are provisional until the code exists. Update this file whenever a module is added, moved, or removed.
+- **Status**: Proposed layout. The environment, tooling and package skeleton exist; app modules do not yet. Their names are provisional until the code exists. Update this file whenever a module is added, moved, or removed.
 
 ---
 
@@ -51,15 +51,15 @@ Principles:
 │   ├── current-feature.md    # the feature being built (managed by /feature)
 │   ├── feature-history.md    # archive of completed features
 │   ├── research/             # (planned) research prompts for /research
-│   └── specs/                # (planned) spec-roadmap.md (task list) + feature specs
+│   └── specs/                # spec-roadmap.md (task list) + feature specs
 ├── docs/                     # (planned) write-ups and saved live runs
 │   ├── llm-provider.md
 │   ├── scenarios.md
 │   └── transcripts/
 ├── scripts/                  # (planned) run_live.py (may print)
 ├── data/                     # memory database for manual runs (git-ignored)
-├── src/                      # (planned)
-│   └── study_buddy/
+├── src/
+│   └── study_buddy/          # only __init__.py exists; the other modules are (planned)
 │       ├── __init__.py
 │       ├── __main__.py       # `python -m study_buddy` -> cli.main()
 │       ├── cli.py            # entry point; memory list/delete; only module that prints or prompts
@@ -79,17 +79,18 @@ Principles:
 │           ├── _text.py      # clean_text: strip control/invisible chars, collapse whitespace, cap length
 │           ├── save_memory.py
 │           └── search_memory.py
-├── tests/                    # (planned)
+├── tests/
 │   ├── __init__.py
-│   ├── conftest.py           # shared tmp_path fixtures with a sample memory database
-│   ├── fakes.py              # FakeLLM, FakeEmbedder, run_scripted, assert_history_valid
-│   ├── helpers.py
-│   └── test_<module>.py      # one per source module, plus test_live_llm.py (live, deselected by default)
+│   ├── test_package.py       # package imports and has a docstring
+│   ├── conftest.py           # (planned) shared tmp_path fixtures with a sample memory database
+│   ├── fakes.py              # (planned) FakeLLM, FakeEmbedder, run_scripted, assert_history_valid
+│   ├── helpers.py            # (planned)
+│   └── test_<module>.py      # (planned) one per source module, plus test_live_llm.py (live, deselected by default)
 ├── README.md                 # setup, usage, how it works, known limits, lessons learned
-├── pyproject.toml            # (planned) setuptools, ruff, strict mypy, pytest settings
-├── requirements.txt          # (planned) pinned runtime dependencies
-├── requirements-dev.txt      # (planned) pinned pytest, ruff, mypy, stubs
-├── .env.example              # (planned) placeholders
+├── pyproject.toml            # setuptools, ruff, strict mypy, pytest settings
+├── requirements.txt          # pinned runtime dependencies
+├── requirements-dev.txt      # pinned pytest, ruff, mypy, stubs
+├── .env.example              # placeholders
 ├── .env                      # real keys (git-ignored)
 └── .gitignore
 ```

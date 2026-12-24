@@ -3,7 +3,7 @@
 - **Document**: `context/code-build.md`
 - **Component**: Environment, Dependencies, Testing Harness & Quality Gates
 - **Target Stack**: Python 3.10+, `.venv` virtual environment, pytest, ruff, mypy
-- **Status**: Planned build specification. The project has not started, so file contents below are the intended setup.
+- **Status**: The environment and tooling are in place. The app, its later dependencies and the scripts are still planned.
 - **Enforced by**: `.claude/rules/build.md` and the `guard-python-env.py` hook (mirrored in `.agents/`)
 
 ---
@@ -41,7 +41,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pip install -e .     # makes `python -m study_buddy` work from src/
-Copy-Item .env.example .env   # then put your real API key in .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # never overwrites; then add your real API key
 New-Item -ItemType Directory -Force data   # throwaway data for manual runs
 ```
 

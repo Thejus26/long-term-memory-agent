@@ -34,7 +34,7 @@ This is the standard workflow used for every feature, tool, or bug fix:
 4. **Verify** - Run the quality gates through `.venv`: `pytest`, `ruff check`, `ruff format --check`, `mypy src`. Tests use fakes for every external service and never call a real API.
 5. **Iterate** - Refine logic, error messages, prompts and tool descriptions as needed.
 6. **Commit** - Only after the code is verified and the gates pass.
-7. **Merge** - Merge into `master` (or `main`).
+7. **Merge** - Merge into `main`.
 8. **Delete Branch** - Clean up the feature branch once merged.
 9. **Review** - Review generated code periodically and on demand.
 10. **Update Tracker** - Mark as completed in `context/current-feature.md` and add an entry to history.
@@ -51,8 +51,8 @@ This is the standard workflow used for every feature, tool, or bug fix:
   - `feature/[feature-name]` (e.g., `feature/memory-store`, `feature/save-memory-tool`)
   - `fix/[fix-name]` (e.g., `fix/superseded-recall`, `fix/profile-truncation`)
   - `refactor/[module-name]` (e.g., `refactor/store`)
-- Ask to delete the branch once merged into `master` (or `main`).
-- This project has its own git repository rooted in this folder (`main` branch). Always stage explicit paths; never `git add .` or `git add -A`.
+- Ask to delete the branch once merged into `main`.
+- This project has its own git repository rooted in this folder (`main` branch), with an `origin` remote. A push needs its own approval. Always stage explicit paths; never `git add .` or `git add -A`.
 
 ---
 

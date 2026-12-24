@@ -1,7 +1,7 @@
 # Project Overview: 05. Agent with long-term memory
 
 - **Level:** Intermediate
-- **Status:** Not started
+- **Status:** In progress
 - **Part of:** Agentic AI Learning Projects (see `../../README.md`)
 
 ## Purpose
