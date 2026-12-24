@@ -2,7 +2,7 @@
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
@@ -93,7 +93,7 @@ StudyBuddyError
 
 ### To settle during implementation
 
-- Caps for `LLM_TIMEOUT_SECONDS` and `LLM_MAX_RETRIES` (proposed: 120 s and 5), recorded in `config.py`. The spec names no caps for the other limits.
+- Caps, recorded in `config.py`: timeout 120 s, retries 5. `MAX_ITERATIONS`, `TOP_K` and `MAX_PROFILE_FACTS` are capped at 50 (added after review; the spec names none).
 - Implementation traps not named in the spec (proposed handling):
   - `float()` accepts `nan` and `inf`: refuse non-finite timeouts.
   - `dotenv_values` expands `${...}` by default, which could alter a key: pass `interpolate=False`.
@@ -103,7 +103,12 @@ StudyBuddyError
 
 ### Open question
 
-- Requirement 8 makes `--list-memories` and `--delete-memory` fail without an API key, though they never call the LLM. The spec recommends checking LLM settings only when the client is built (task 4.1). This feature follows subtask 1.2.3 until decided otherwise.
+- Decided: requirement 8 stays in this feature. In roadmap task 4.1, check the LLM settings only when the client is built, so `--list-memories` and `--delete-memory` work without an API key.
+
+### Carried forward
+
+- Store task: `load_settings()` does not check that `MEMORY_DB` is writable. The store must raise `MemoryStoreError`, without the path, when it cannot open the file.
+- `MEMORY_DB` also refuses network shares (including mapped drives) and alternate data streams (added after review).
 
 ## History
 

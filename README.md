@@ -8,6 +8,9 @@ A study buddy or journaling agent that stores facts about you (vector DB or SQLi
 ## You'll learn
 Deciding what to remember, how to retrieve it, and when to forget.
 
+## Known limits
+- A relative `MEMORY_DB` (including the default `data/memory.db`) is resolved against the current folder. Running the app from another folder uses a different database.
+
 ## Notes: what failed / what I learned
 - (fill in as you build)
 
