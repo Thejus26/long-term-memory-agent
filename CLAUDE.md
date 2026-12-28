@@ -10,7 +10,7 @@ A study buddy that saves facts about the user and recalls them in later sessions
 Full scope: `context/project-overview.md`.
 
 ### Scope at a glance
-- **In:** `save_memory` (with `event_date` required for `exam_date`) and `search_memory` tools, a startup profile (today's date given to the model, past exams marked "(past)" and kept, upcoming exams soonest first), superseding outdated facts (reporting replaced facts as outdated), `MAX_HISTORY_TURNS` (10) user-turn cap, CLI list, export (`--export-memories`), delete (`--delete-memory`), and wipe (`--wipe-memories`), never-store rules, SQLite with local embeddings, recall across sessions
+- **In:** `save_memory` (with `event_date` required for `exam_date`) and `search_memory` tools, a startup profile (today's date given to the model, past exams marked "(past)" and kept, upcoming exams soonest first), superseding outdated facts (reporting replaced facts as outdated), `MAX_HISTORY_TURNS` (10) user-turn cap, CLI list, delete (`--delete-memory`), and (planned) export (`--export-memories`) and wipe (`--wipe-memories`), never-store rules, SQLite with local embeddings, recall across sessions
 - **Out:** document RAG, multi-agent, model-callable delete, automatic expiry, post-session extraction, journaling, file or shell access, web or GUI, voice, multiple users, sync, quizzes, study-plan generation, editing a fact, restoring a replaced fact, memory on/off comparison, agent frameworks (LangGraph, CrewAI, LangChain, LlamaIndex, etc.)
 - **Depends on:** `01-tool-calling-assistant`; retrieval ideas from `04-agentic-rag`
 
@@ -24,7 +24,7 @@ Full scope: `context/project-overview.md`.
 
 ## Commands
 
-All Python runs through the project's `.venv`. Never use global `python`, `pip`, `pytest`, `ruff`, `mypy`, `pipx`, `conda`, `poetry` or `uv`. The only global use is `python -m venv .venv`. Run from the project root in PowerShell. The environment and test commands work now; running the app and the live-run script are still planned (full list in `context/code-build.md`):
+All Python runs through the project's `.venv`. Never use global `python`, `pip`, `pytest`, `ruff`, `mypy`, `pipx`, `conda`, `poetry` or `uv`. The only global use is `python -m venv .venv`. Run from the project root in PowerShell (full list in `context/code-build.md`):
 
 | Purpose | Command |
 |---|---|
@@ -55,8 +55,7 @@ All Python runs through the project's `.venv`. Never use global `python`, `pip`,
 - `context/project-overview.md`: scope and goals (source of truth for this file).
 - `context/` also holds `coding-standards.md`, `project-structure.md`, `code-build.md`, `ai-interaction.md`, `current-feature.md`, `feature-history.md` and `specs/`. `context/research/` is planned.
 - `.claude/`: local settings, hooks, rules, skills and the `code-scanner` agent. `.agents/` is the same local configuration for another agent runtime. Both are meant to stay git-ignored.
-- `src/study_buddy/` (package skeleton only), `tests/`, `data/` (git-ignored): created.
-- App modules, `scripts/`, `docs/`: planned, not created yet.
+- `src/study_buddy/`, `tests/`, `scripts/`, `docs/`, `data/` (git-ignored): created.
 - `README.md`: the project goal and the "what failed / what I learned" notes.
 
 ## Graphify
