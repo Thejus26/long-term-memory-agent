@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+from study_buddy.errors import LLMError, MaxIterationsError, ToolError
 from study_buddy.llm import LLMClient
 from study_buddy.models import Message
 from study_buddy.tools.registry import ToolRegistry
@@ -62,18 +63,27 @@ class Agent:
             raise ValueError("user_input must not be blank.")
 
         self._registry.start_turn()
+        history_len = len(self._history)
         self._history.append(Message(role="user", content=user_input))
 
         tools = self._registry.schemas()
-        while True:
-            response = self._llm.send(self._messages_for_request(), tools, self._system_prompt)
+        for _ in range(self._max_iterations):
+            try:
+                response = self._llm.send(self._messages_for_request(), tools, self._system_prompt)
+            except LLMError:
+                del self._history[history_len:]
+                raise
+
             if not response.tool_requests:
                 self._history.append(Message(role="assistant", content=response.text))
                 return response.text
 
             tool_messages: list[Message] = []
             for request in response.tool_requests:
-                observation = self._registry.execute(request.name, request.arguments)
+                try:
+                    observation = self._registry.execute(request.name, request.arguments)
+                except ToolError as exc:
+                    observation = f"Error: {exc}"
                 tool_messages.append(
                     Message(role="tool", content=observation, tool_call_id=request.id)
                 )
@@ -88,3 +98,5 @@ class Agent:
                 )
             )
             self._history.extend(tool_messages)
+
+        raise MaxIterationsError(self._max_iterations)
