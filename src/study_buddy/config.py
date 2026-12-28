@@ -19,6 +19,7 @@ DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_MODEL_CACHE_DIR = Path("data/models")
 DEFAULT_MEMORY_DB = Path("data/memory.db")
 DEFAULT_MAX_ITERATIONS = 10
+DEFAULT_MAX_HISTORY_TURNS = 10
 DEFAULT_TOP_K = 5
 DEFAULT_MAX_PROFILE_FACTS = 10
 DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY = 2
@@ -33,6 +34,7 @@ MAX_LLM_RESPONSE_BYTES = 5 * 1024 * 1024
 MAX_LLM_TIMEOUT_SECONDS = 120.0
 MAX_LLM_MAX_RETRIES = 5
 MAX_MAX_ITERATIONS = 50
+MAX_MAX_HISTORY_TURNS = 100
 MAX_TOP_K = 50
 MAX_MAX_PROFILE_FACTS = 50
 MAX_MAX_PROFILE_FACTS_PER_CATEGORY = 50
@@ -59,6 +61,7 @@ class Settings:
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
     memory_db: Path = field(default=DEFAULT_MEMORY_DB, repr=False)
     max_iterations: int = DEFAULT_MAX_ITERATIONS
+    max_history_turns: int = DEFAULT_MAX_HISTORY_TURNS
     top_k: int = DEFAULT_TOP_K
     max_profile_facts: int = DEFAULT_MAX_PROFILE_FACTS
     max_profile_facts_per_category: int = DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY
@@ -248,6 +251,14 @@ def load_settings(env_file: Path = Path(".env")) -> Settings:
         minimum=1,
         maximum=MAX_MAX_ITERATIONS,
     )
+    max_history_turns = _parse_int(
+        "MAX_HISTORY_TURNS",
+        file_values,
+        env,
+        default=DEFAULT_MAX_HISTORY_TURNS,
+        minimum=1,
+        maximum=MAX_MAX_HISTORY_TURNS,
+    )
     top_k = _parse_int(
         "TOP_K",
         file_values,
@@ -295,6 +306,7 @@ def load_settings(env_file: Path = Path(".env")) -> Settings:
         embedding_model=embedding_model,
         memory_db=memory_db,
         max_iterations=max_iterations,
+        max_history_turns=max_history_turns,
         top_k=top_k,
         max_profile_facts=max_profile_facts,
         max_profile_facts_per_category=max_profile_facts_per_category,

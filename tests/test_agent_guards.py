@@ -80,6 +80,7 @@ def _make_agent(
         system_prompt="You are a study buddy.",
         max_iterations=max_iterations,
         max_observation_chars=1000,
+        max_history_turns=10,
         today=date(2026, 12, 28),
         profile=profile,
     )

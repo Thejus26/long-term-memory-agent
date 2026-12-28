@@ -31,6 +31,7 @@ class Agent:
         system_prompt: str,
         max_iterations: int,
         max_observation_chars: int,
+        max_history_turns: int,
         today: date,
         profile: str | None = None,
     ) -> None:
@@ -40,12 +41,15 @@ class Agent:
             raise ValueError("max_iterations must be at least 1.")
         if max_observation_chars < _MIN_OBSERVATION_CHARS:
             raise ValueError(f"max_observation_chars must be at least {_MIN_OBSERVATION_CHARS}.")
+        if max_history_turns < 1:
+            raise ValueError("max_history_turns must be at least 1.")
 
         self._llm = llm
         self._registry = registry
         self._system_prompt = f"{system_prompt}\n\nToday's date is {today.isoformat()}."
         self._max_iterations = max_iterations
         self._max_observation_chars = max_observation_chars
+        self._max_history_turns = max_history_turns
         self._profile = profile
         self._history: list[Message] = []
 
@@ -85,17 +89,24 @@ class Agent:
         return f"{text[:kept]}{marker}"
 
     def _messages_for_request(self) -> list[Message]:
-        """Build the message list to send, prepending the profile to the first user message."""
-        if not self._profile or not self._history:
-            return list(self._history)
+        """Trim history to the latest ``max_history_turns`` user turns and attach the profile."""
+        user_indices = [i for i, msg in enumerate(self._history) if msg.role == "user"]
+        if len(user_indices) > self._max_history_turns:
+            start = user_indices[-self._max_history_turns]
+        else:
+            start = 0
 
-        first = self._history[0]
+        trimmed = list(self._history[start:])
+        if not self._profile or not trimmed:
+            return trimmed
+
+        first = trimmed[0]
         if first.role != "user":
-            return list(self._history)
+            return trimmed
 
         # Keep the profile out of history and system prompt; attach it as labelled data on send.
         prefixed = Message(role="user", content=f"{self._profile}\n\n{first.content}")
-        return [prefixed, *self._history[1:]]
+        return [prefixed, *trimmed[1:]]
 
     def run(self, user_input: str) -> str:
         """Process one user message through the LLM and tools, returning the final reply text."""

@@ -59,6 +59,7 @@ def _agent(
         system_prompt="zqSYSTEM you are a study buddy.",
         max_iterations=max_iterations,
         max_observation_chars=max_observation_chars,
+        max_history_turns=10,
         today=date(2026, 12, 28),
     )
 

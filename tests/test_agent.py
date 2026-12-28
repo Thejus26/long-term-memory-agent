@@ -102,6 +102,7 @@ def _make_agent(
     system_prompt: str = "You are a study buddy.",
     max_iterations: int = 5,
     max_observation_chars: int = 500,
+    max_history_turns: int = 10,
     today: date = date(2030, 3, 15),
     profile: str | None = None,
 ) -> Agent:
@@ -111,6 +112,7 @@ def _make_agent(
         system_prompt=system_prompt,
         max_iterations=max_iterations,
         max_observation_chars=max_observation_chars,
+        max_history_turns=max_history_turns,
         today=today,
         profile=profile,
     )

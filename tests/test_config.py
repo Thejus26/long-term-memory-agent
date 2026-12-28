@@ -9,12 +9,14 @@ from study_buddy.config import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_LLM_MAX_RETRIES,
     DEFAULT_LLM_TIMEOUT_SECONDS,
+    DEFAULT_MAX_HISTORY_TURNS,
     DEFAULT_MAX_ITERATIONS,
     DEFAULT_MAX_PROFILE_FACTS,
     DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY,
     DEFAULT_TOP_K,
     MAX_LLM_MAX_RETRIES,
     MAX_LLM_TIMEOUT_SECONDS,
+    MAX_MAX_HISTORY_TURNS,
     MAX_MAX_ITERATIONS,
     MAX_MAX_PROFILE_FACTS,
     MAX_MAX_PROFILE_FACTS_PER_CATEGORY,
@@ -41,6 +43,7 @@ def _clear_known_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "EMBEDDING_MODEL",
         "MEMORY_DB",
         "MAX_ITERATIONS",
+        "MAX_HISTORY_TURNS",
         "TOP_K",
         "MAX_PROFILE_FACTS",
         "MAX_PROFILE_FACTS_PER_CATEGORY",
@@ -74,6 +77,7 @@ def test_defaults_with_required_keys_only(tmp_path: Path, monkeypatch: pytest.Mo
     assert settings.embedding_model == DEFAULT_EMBEDDING_MODEL
     assert settings.memory_db == (Path.cwd() / "data/memory.db").resolve()
     assert settings.max_iterations == DEFAULT_MAX_ITERATIONS
+    assert settings.max_history_turns == DEFAULT_MAX_HISTORY_TURNS == 10
     assert settings.top_k == DEFAULT_TOP_K
     assert settings.max_profile_facts == DEFAULT_MAX_PROFILE_FACTS
     assert settings.max_profile_facts_per_category == DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY
@@ -137,6 +141,9 @@ def test_missing_or_blank_required_key_raises(
         ("MAX_ITERATIONS", "abc"),
         ("MAX_ITERATIONS", "0"),
         ("MAX_ITERATIONS", "-1"),
+        ("MAX_HISTORY_TURNS", "abc"),
+        ("MAX_HISTORY_TURNS", "0"),
+        ("MAX_HISTORY_TURNS", "-1"),
         ("TOP_K", "abc"),
         ("TOP_K", "0"),
         ("TOP_K", "-2"),
@@ -153,6 +160,7 @@ def test_missing_or_blank_required_key_raises(
         ("LLM_MAX_RETRIES", "-1"),
         ("LLM_MAX_RETRIES", str(MAX_LLM_MAX_RETRIES + 1)),
         ("MAX_ITERATIONS", str(MAX_MAX_ITERATIONS + 1)),
+        ("MAX_HISTORY_TURNS", str(MAX_MAX_HISTORY_TURNS + 1)),
         ("TOP_K", str(MAX_TOP_K + 1)),
         ("MAX_PROFILE_FACTS", str(MAX_MAX_PROFILE_FACTS + 1)),
         ("MAX_PROFILE_FACTS_PER_CATEGORY", "0"),
@@ -383,6 +391,7 @@ def test_optional_overrides_are_applied(tmp_path: Path, monkeypatch: pytest.Monk
         "EMBEDDING_MODEL": "other-model",
         "MEMORY_DB": "other/memory.db",
         "MAX_ITERATIONS": "3",
+        "MAX_HISTORY_TURNS": "7",
         "TOP_K": "4",
         "MAX_PROFILE_FACTS": "6",
         "MAX_PROFILE_FACTS_PER_CATEGORY": "3",
@@ -396,6 +405,7 @@ def test_optional_overrides_are_applied(tmp_path: Path, monkeypatch: pytest.Monk
     assert settings.embedding_model == "other-model"
     assert settings.memory_db == (Path.cwd() / "other/memory.db").resolve()
     assert settings.max_iterations == 3
+    assert settings.max_history_turns == 7
     assert settings.top_k == 4
     assert settings.max_profile_facts == 6
     assert settings.max_profile_facts_per_category == 3
@@ -423,6 +433,8 @@ def test_blank_optional_values_use_defaults(
     [
         ("MAX_ITERATIONS", 1, "max_iterations"),
         ("MAX_ITERATIONS", MAX_MAX_ITERATIONS, "max_iterations"),
+        ("MAX_HISTORY_TURNS", 1, "max_history_turns"),
+        ("MAX_HISTORY_TURNS", MAX_MAX_HISTORY_TURNS, "max_history_turns"),
         ("TOP_K", 1, "top_k"),
         ("TOP_K", MAX_TOP_K, "top_k"),
         ("MAX_PROFILE_FACTS", 1, "max_profile_facts"),
