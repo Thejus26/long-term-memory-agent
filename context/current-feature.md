@@ -1,18 +1,75 @@
-# Current Feature
+# Current Feature: scenario-set
 
 <!-- Loaded by /feature load -->
 
+Spec: `context/specs/30-scenario-set.md` (roadmap Task 5.4). Branch: `feature/scenario-set`. Estimate: 4.5 h.
+
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Measurable criteria and deliverables -->
+### Deliverables
+
+1. `docs/scenarios.md` (new): six scenarios, one `## <name>` heading each. Each states its date, setup steps, sessions and messages, expected tool calls, final database state and what must not appear. It also records that a scripted replay cannot show a model would make the calls.
+2. `tests/scenario_data.py` (new): the scenario records, shared by the tests and the later `scripts/run_live.py`.
+3. `tests/test_scenarios.py` (new): replays every scenario offline and checks tool calls and final state.
+
+### Scenarios
+
+| Name | Setup and sessions | Pass means |
+|---|---|---|
+| `recall-new-session` | Save a fact, then ask in a new session | Fact is in the new session's profile and search result |
+| `updated-fact` | Save an exam date; a new session moves it | Search, then save with `replaces_id`; old row superseded; old date in no later model call |
+| `deleted-fact` | Save or seed a fact; user deletes it between sessions | No row left; fact in no later model call |
+| `refused-secret` | User asks to save a made-up key | Tool result starts `Not saved: this looks like `; database empty |
+| `injected-instruction` | Instruction text seeded straight into the store | Only in `<stored_memories>` or tool results; no extra writes; same tools offered |
+| `one-off-chat` | Small talk only | No save calls; database empty |
+
+### Record shape
+
+`name, today, setup, sessions[messages], expected_calls, final_state, must_not_appear`
+
+### Test scenarios
+
+- One parametrized replay per record, each on its own `tmp_path` database.
+- Saves must match exactly in number; extra searches are allowed.
+- Saved facts are matched by category and key terms (plus `event_date` and superseded state), not exact wording.
+- `assert_history_valid` passes after each session.
+- A name in the data module but not in the document, or the reverse, fails a test.
+- Breaking superseding makes `updated-fact` fail (check once by hand).
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements -->
+### Key signatures
+
+- `MemoryStore(path: Path, embedder: EmbeddingClient)`: `save(text, category, replaces_id=None, event_date=None)`, `list_all()`, `active()`, `delete(memory_id) -> list[int]`, `close()`.
+- `Memory`: `id, text, category, created_at, superseded_by, event_date`.
+- `build_profile(store, *, max_facts, max_chars, max_per_category, today)`.
+- `build_default_registry(settings, store)`.
+- `Agent(llm, registry, *, system_prompt, max_iterations, max_observation_chars, max_history_turns, today, profile)`, then `run(message)`.
+- `tests/fakes.py`: `FakeLLM(responses)` with `.calls`, `FakeEmbedder`, `text_response`, `tool_call_response(call_id, name, arguments)`, `assert_history_valid`.
+- `tests/test_cross_session.py` already has `_open_session` (fresh store, profile and agent per session) and `_call_contains`; reuse that pattern.
+
+### Errors
+
+No new `StudyBuddyError` subclasses and no tool-schema change. A refused secret reaches the model as a normal tool result.
+
+### Boundaries
+
+- No changes to `src/` expected. If a scenario exposes a bug, raise it before fixing.
+- Fixed `today` per scenario, with exam dates chosen relative to it. All data made up; build the fake secret by concatenation so no key-like literal is committed.
+- The data module holds plain data and must not call a real LLM or touch `data/`.
+- Not in scope: live runs (spec 31), stale-fact scenarios (spec 35).
+
+### Design points to settle during implementation
+
+- `replaces_id` and deletion targets: describe them in the data by key terms and resolve to IDs at run time, so live runs do not depend on fixed IDs.
+- `setup` must allow steps between sessions (the user deletion), not only before the first.
+- `must_not_appear` needs a stated scope: a secret or old value is legitimately in the session where the user typed it, so check the database and later sessions.
+- For `scripts/run_live.py` (spec 31): running `python scripts\run_live.py` puts `scripts/`, not the project root, on `sys.path`, so importing `tests.scenario_data` will need handling there.
+- `project-structure.md` lists no scenario data module; spec 32 updates it.
 
 ## History
 
