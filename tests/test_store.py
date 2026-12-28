@@ -7,14 +7,14 @@ import random
 import sqlite3
 from collections.abc import Callable
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import pytest
 
 from study_buddy.errors import EmbeddingError, MemoryStoreError
 from study_buddy.models import Category, Memory
-from study_buddy.store import MemoryStore
+from study_buddy.store import MemoryStore, _read_only_uri
 from tests.conftest import OutsideFileGuard
 from tests.fakes import FakeEmbedder
 
@@ -368,8 +368,16 @@ def test_concurrent_first_open(db_path: Path, monkeypatch: pytest.MonkeyPatch, w
 
     class RacingConnection(sqlite3.Connection):
         def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
-            if "INTO meta" in sql:
+            if sql == "BEGIN IMMEDIATE":
                 other = real_connect(db_path, isolation_level=None)
+                other.execute(
+                    "CREATE TABLE memories ("
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, "
+                    "category TEXT NOT NULL, created_at TEXT NOT NULL, "
+                    "superseded_by INTEGER, event_date TEXT, embedding BLOB NOT NULL)"
+                )
+                other.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                other.execute("PRAGMA user_version = 1")
                 other.execute("INSERT INTO meta VALUES ('embedding_model', ?)", (winner,))
                 other.close()
             return super().execute(sql, parameters)
@@ -644,3 +652,222 @@ def test_bad_stored_event_date_raises_corrupt_store_error(
         )
     finally:
         store.close()
+
+
+def _read_user_version(db_path: Path) -> int:
+    conn = sqlite3.connect(db_path)
+    try:
+        row = conn.execute("PRAGMA user_version").fetchone()
+        return int(row[0]) if row is not None else 0
+    finally:
+        conn.close()
+
+
+def test_new_database_records_schema_version_one(db_path: Path) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    store.close()
+    assert _read_user_version(db_path) == 1
+
+
+def test_reopen_database_keeps_memories(db_path: Path) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    saved = store.save("Keep me", Category.GOAL)
+    store.close()
+
+    reopened = MemoryStore(db_path, FakeEmbedder())
+    try:
+        active = reopened.active()
+        assert len(active) == 1
+        assert active[0].id == saved.id
+        assert active[0].text == "Keep me"
+    finally:
+        reopened.close()
+
+
+def test_empty_existing_file_is_treated_as_new(db_path: Path) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    db_path.write_bytes(b"")
+
+    store = MemoryStore(db_path, FakeEmbedder())
+    store.close()
+    assert _read_user_version(db_path) == 1
+
+
+@pytest.mark.parametrize("version", [2, -1])
+def test_mismatched_schema_version_is_refused_without_modifying_file(
+    db_path: Path, version: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+    conn.execute(f"PRAGMA user_version = {version}")
+    conn.commit()
+    conn.close()
+    before = db_path.read_bytes()
+
+    _assert_safe_error(
+        lambda: MemoryStore(db_path, FakeEmbedder()),
+        "The memory database has an unsupported version.",
+        caplog,
+    )
+    assert db_path.read_bytes() == before
+    db_path.unlink()
+
+
+def test_tables_without_version_are_refused_without_modifying_file(
+    db_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE notes (body TEXT)")
+    conn.commit()
+    conn.close()
+    before = db_path.read_bytes()
+
+    _assert_safe_error(
+        lambda: MemoryStore(db_path, FakeEmbedder()),
+        "The memory database has an unsupported version.",
+        caplog,
+    )
+    assert db_path.read_bytes() == before
+
+
+def test_wal_database_without_version_is_refused_without_modifying_file(
+    db_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("CREATE TABLE notes (body TEXT)")
+    conn.commit()
+    conn.close()
+    before = db_path.read_bytes()
+
+    _assert_safe_error(
+        lambda: MemoryStore(db_path, FakeEmbedder()),
+        "The memory database has an unsupported version.",
+        caplog,
+    )
+    assert db_path.read_bytes() == before
+
+
+def test_version_mismatch_error_contains_no_path(db_path: Path) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+    conn.execute("PRAGMA user_version = 99")
+    conn.commit()
+    conn.close()
+
+    with pytest.raises(MemoryStoreError) as exc_info:
+        MemoryStore(db_path, FakeEmbedder())
+    assert str(db_path) not in str(exc_info.value)
+    assert db_path.name not in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+
+def _make_database(db_path: Path, statements: list[str]) -> bytes:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    for statement in statements:
+        conn.execute(statement)
+    conn.close()
+    return db_path.read_bytes()
+
+
+@pytest.mark.parametrize(
+    "statements",
+    [
+        ["CREATE TABLE notes (body TEXT)"],
+        ["CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)"],
+        ["PRAGMA journal_mode = WAL", "CREATE TABLE notes (body TEXT)"],
+        ["CREATE TABLE memories (id INTEGER)", "CREATE TABLE meta (key TEXT, value TEXT)"],
+    ],
+    ids=["plain", "meta-table", "wal", "wrong-columns"],
+)
+def test_foreign_database_with_current_version_is_refused(
+    db_path: Path, statements: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    before = _make_database(db_path, [*statements, "PRAGMA user_version = 1"])
+
+    _assert_safe_error(
+        lambda: MemoryStore(db_path, FakeEmbedder()),
+        "The memory database has an unsupported version.",
+        caplog,
+    )
+    assert db_path.read_bytes() == before
+
+
+def test_version_is_checked_before_journal_mode_changes(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    before = _make_database(
+        db_path, ["PRAGMA journal_mode = WAL", "CREATE TABLE notes (body TEXT)"]
+    )
+    # Stands in for a database that appears after the read-only preflight.
+    monkeypatch.setattr("study_buddy.store._preflight_schema_version", lambda path: None)
+
+    _assert_safe_error(
+        lambda: MemoryStore(db_path, FakeEmbedder()),
+        "The memory database has an unsupported version.",
+        caplog,
+    )
+    assert db_path.read_bytes() == before
+
+
+def test_interrupted_write_is_recovered_on_open(db_path: Path, tmp_path: Path) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    store.save("Committed fact", Category.GOAL)
+    store.close()
+
+    # Copy the files while a transaction is half written: what a killed process leaves.
+    crashed = tmp_path / "crashed.db"
+    writer = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        writer.execute("PRAGMA cache_size = 1")
+        writer.execute("BEGIN IMMEDIATE")
+        for _ in range(200):
+            writer.execute(
+                "INSERT INTO memories (text, category, created_at, embedding)"
+                " VALUES (?, 'goal', '2026-01-01T00:00:00', x'00')",
+                ("x" * 500,),
+            )
+        crashed.write_bytes(db_path.read_bytes())
+        journal = db_path.with_name(f"{db_path.name}-journal")
+        crashed.with_name("crashed.db-journal").write_bytes(journal.read_bytes())
+    finally:
+        writer.close()
+
+    recovered = MemoryStore(crashed, FakeEmbedder())
+    try:
+        assert [memory.text for memory in recovered.list_all()] == ["Committed fact"]
+    finally:
+        recovered.close()
+
+
+def test_current_database_opens_while_another_process_writes(db_path: Path) -> None:
+    MemoryStore(db_path, FakeEmbedder()).close()
+    writer = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        MemoryStore(db_path, FakeEmbedder()).close()
+    finally:
+        writer.close()
+
+
+def test_path_with_uri_characters_can_be_reopened(tmp_path: Path) -> None:
+    path = tmp_path / "a#b%20c" / "memory.db"
+    MemoryStore(path, FakeEmbedder()).close()
+    MemoryStore(path, FakeEmbedder()).close()
+
+
+@pytest.mark.parametrize(
+    ("path", "uri"),
+    [
+        (PureWindowsPath("C:/data/m.db"), "file:///C:/data/m.db?mode=ro"),
+        (PureWindowsPath("//server/share/m.db"), "file:////server/share/m.db?mode=ro"),
+        (PurePosixPath("/data/a#b.db"), "file:///data/a%23b.db?mode=ro"),
+    ],
+)
+def test_read_only_uri(path: PurePath, uri: str) -> None:
+    assert _read_only_uri(path) == uri

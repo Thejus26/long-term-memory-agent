@@ -7,7 +7,7 @@ import math
 import sqlite3
 from collections.abc import Callable
 from datetime import date, datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, NoReturn, TypeVar
 
 import numpy as np
@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 _META_EMBEDDING_MODEL_KEY = "embedding_model"
+_SCHEMA_VERSION = 1
 _MAX_ID = 2**63 - 1  # Largest integer SQLite can bind.
 
 _OPEN_ERROR_MESSAGE = "Failed to open the memory store."
@@ -30,11 +31,12 @@ _LOCKED_ERROR_MESSAGE = "The memory store is locked by another process."
 _DISK_FULL_ERROR_MESSAGE = "The memory store cannot be written because the disk is full."
 _READONLY_ERROR_MESSAGE = "The memory store is read-only."
 _MODEL_MISMATCH_ERROR_MESSAGE = "The memory store uses a different embedding model."
+_VERSION_MISMATCH_ERROR_MESSAGE = "The memory database has an unsupported version."
 _BAD_REPLACES_ID_ERROR_MESSAGE = "Cannot replace the requested memory."
 _STORE_ERROR_MESSAGE = "Memory store operation failed."
 _BAD_EVENT_DATE_ERROR_MESSAGE = "The event date must be a date without a time."
 
-_SCHEMA_SQL = """
+_CREATE_MEMORIES_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS memories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     text TEXT NOT NULL,
@@ -43,13 +45,20 @@ CREATE TABLE IF NOT EXISTS memories (
     superseded_by INTEGER,
     event_date TEXT,
     embedding BLOB NOT NULL
-);
+)
+"""
 
+_CREATE_META_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
-);
+)
 """
+
+_MEMORIES_COLUMNS = frozenset(
+    {"id", "text", "category", "created_at", "superseded_by", "event_date", "embedding"}
+)
+_META_COLUMNS = frozenset({"key", "value"})
 
 _CHAIN_CTE_SQL = """
 WITH RECURSIVE chain(id) AS (
@@ -90,6 +99,94 @@ def _raise_store_error(message: str, exc_type: str) -> NoReturn:
     """Log only the exception class name and raise an unchained MemoryStoreError."""
     logger.error("Memory store error (%s): %s", exc_type, message)
     raise MemoryStoreError(message) from None
+
+
+def _has_columns(conn: sqlite3.Connection, table: str, columns: frozenset[str]) -> bool:
+    """Report whether a table has exactly these columns (a missing table has none)."""
+    rows = conn.execute("SELECT name FROM pragma_table_info(?)", (table,)).fetchall()
+    return {row[0] for row in rows} == columns
+
+
+def _check_schema_version(conn: sqlite3.Connection) -> bool:
+    """Return True if the database is new (version 0, no objects), False if current.
+
+    Raises MemoryStoreError if the layout is unsupported.
+    """
+    # One statement, so both values come from the same snapshot of the file.
+    version, has_objects = conn.execute(
+        "SELECT user_version, EXISTS (SELECT 1 FROM sqlite_master) FROM pragma_user_version"
+    ).fetchone()
+    if version == 0 and not has_objects:
+        return True
+    # Other programs use version 1 too, so the number alone does not identify our layout.
+    if (
+        version == _SCHEMA_VERSION
+        and _has_columns(conn, "memories", _MEMORIES_COLUMNS)
+        and _has_columns(conn, "meta", _META_COLUMNS)
+    ):
+        return False
+    _raise_store_error(_VERSION_MISMATCH_ERROR_MESSAGE, "SchemaVersionMismatch")
+
+
+def _read_only_uri(path: PurePath) -> str:
+    """Build a read-only SQLite URI for an absolute path."""
+    uri = path.as_uri()
+    # A network path gives file://server/share, but SQLite rejects a host name there.
+    if not uri.startswith("file:///"):
+        uri = "file:////" + uri.removeprefix("file://")
+    return f"{uri}?mode=ro"
+
+
+def _preflight_schema_version(path: Path) -> None:
+    """Refuse an unsupported database before any connection that could write to it.
+
+    Closing a read-write connection can checkpoint a WAL database, so this one is read-only.
+    """
+    if not (path.exists() and path.stat().st_size > 0):
+        return
+    resolved = path.resolve()
+    conn = sqlite3.connect(_read_only_uri(resolved), uri=True, timeout=5.0, isolation_level=None)
+    try:
+        _check_schema_version(conn)
+    except sqlite3.OperationalError:
+        # A journal left by an interrupted write can only be rolled back by a read-write
+        # connection, which checks the version again after recovery.
+        if not resolved.with_name(f"{resolved.name}-journal").exists():
+            raise
+    finally:
+        conn.close()
+
+
+def _read_model_name_row(conn: sqlite3.Connection) -> tuple[str] | None:
+    """Return the recorded embedding model row, or None if none is recorded."""
+    row: tuple[str] | None = conn.execute(
+        "SELECT value FROM meta WHERE key = ?", (_META_EMBEDDING_MODEL_KEY,)
+    ).fetchone()
+    return row
+
+
+def _create_or_record(conn: sqlite3.Connection, model_name: str) -> tuple[str]:
+    """Create missing tables and record the model name under one write lock."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # Checked again: another process may have created the database meanwhile.
+        if _check_schema_version(conn):
+            conn.execute(_CREATE_MEMORIES_TABLE_SQL)
+            conn.execute(_CREATE_META_TABLE_SQL)
+            conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+        conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
+            (_META_EMBEDDING_MODEL_KEY, model_name),
+        )
+        row = _read_model_name_row(conn)
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    if row is None:
+        _raise_store_error(_STORE_ERROR_MESSAGE, "MissingModelName")
+    return row
 
 
 def _encode_embedding(embedding: list[float]) -> bytes:
@@ -153,30 +250,26 @@ class MemoryStore:
 
         conn: sqlite3.Connection | None = None
         try:
+            _preflight_schema_version(path)
             conn = sqlite3.connect(str(path), timeout=5.0, isolation_level=None)
             conn.execute("PRAGMA secure_delete = ON")
+            # Must precede journal_mode, which rewrites the header of a WAL database.
+            is_new = _check_schema_version(conn)
             conn.execute("PRAGMA journal_mode = DELETE")
-            conn.executescript(_SCHEMA_SQL)
-            row = conn.execute(
-                "SELECT value FROM meta WHERE key = ?",
-                (_META_EMBEDDING_MODEL_KEY,),
-            ).fetchone()
+            # An existing database is only read, so it opens while another process writes.
+            row = None if is_new else _read_model_name_row(conn)
             if row is None:
-                # Another process may be creating the same database: insert if still
-                # absent, then read back whichever name won.
-                conn.execute(
-                    "INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
-                    (_META_EMBEDDING_MODEL_KEY, model_name),
-                )
-                row = conn.execute(
-                    "SELECT value FROM meta WHERE key = ?",
-                    (_META_EMBEDDING_MODEL_KEY,),
-                ).fetchone()
+                row = _create_or_record(conn, model_name)
+
             if row[0] != model_name:
                 conn.close()
                 conn = None
                 error_msg = _MODEL_MISMATCH_ERROR_MESSAGE
                 error_type = "ModelMismatch"
+        except MemoryStoreError:
+            if conn is not None:
+                conn.close()
+            raise
         except sqlite3.Error as exc:
             if conn is not None:
                 conn.close()
