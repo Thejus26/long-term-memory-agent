@@ -4,7 +4,7 @@
 - **Component**: Architecture, Repository Layout & Module Organization
 - **Reference Documents**: [`project-overview.md`](project-overview.md), [`coding-standards.md`](coding-standards.md), [`code-build.md`](code-build.md), [`ai-interaction.md`](ai-interaction.md)
 - **Target Architecture**: Small Python 3.10+ package with a hand-written tool-calling loop (no framework), reusing the core loop from project 01, plus a persistent memory store
-- **Status**: Proposed layout. The environment, tooling and package skeleton exist; app modules do not yet. Their names are provisional until the code exists. Update this file whenever a module is added, moved, or removed.
+- **Status**: Matches the implemented repository layout. Update this file whenever a module is added, moved, or removed.
 
 ---
 
@@ -17,7 +17,7 @@ The package is named `study_buddy`.
 Principles:
 1. **One job per module**: the loop, the LLM client, the embedder, the store, the tools and the CLI do not mix.
 2. **Dependencies point one way**: `cli -> agent -> llm / tools -> store / embeddings -> config / errors`. Lower layers never import higher ones.
-3. **One gate to memory**: only `store.py` touches SQLite, and only `cli.py` calls its delete and wipe methods (delete after a confirmation, wipe after a typed confirmation word).
+3. **One gate to memory**: only `store.py` touches SQLite, and only `cli.py` calls its delete method, after a confirmation. A wipe method behind a typed confirmation word is (planned).
 4. **Least privilege**: the tools are `save_memory` and `search_memory`. No other capability exists, so the model cannot ask for one.
 5. **External services are replaceable**: the loop talks to small protocols, so tests can pass in scripted fakes.
 6. **External content is untrusted**: memories are cleaned and capped, labelled as data, and never change the agent's rules.
@@ -52,22 +52,24 @@ Principles:
 │   ├── feature-history.md    # archive of completed features
 │   ├── research/             # (planned) research prompts for /research
 │   └── specs/                # spec-roadmap.md (task list) + feature specs
-├── docs/                     # (planned) write-ups and saved live runs
+├── docs/                     # write-ups and saved live runs
+│   ├── embeddings.md
 │   ├── llm-provider.md
+│   ├── recall-check.md
 │   ├── scenarios.md
 │   └── transcripts/
-├── scripts/                  # (planned) run_live.py (may print)
+├── scripts/                  # run_live.py (may print)
 ├── data/                     # memory database for manual runs (git-ignored)
 ├── src/
-│   └── study_buddy/          # only __init__.py exists; the other modules are (planned)
+│   └── study_buddy/
 │       ├── __init__.py
 │       ├── __main__.py       # `python -m study_buddy` -> cli.main()
-│       ├── cli.py            # entry point; memory list/export/delete/wipe; only module that prints or prompts
+│       ├── cli.py            # entry point; memory list/delete (export/wipe planned); only module that prints or prompts
 │       ├── agent.py          # SYSTEM_PROMPT + Agent tool-calling loop
 │       ├── profile.py        # builds the startup profile block from stored memories
 │       ├── llm.py            # LLMClient protocol, Gemini (OpenAI-compatible) client, build_llm_client
 │       ├── embeddings.py     # EmbeddingClient protocol + fastembed embedder
-│       ├── store.py          # MemoryStore: SQLite schema, save, supersede, search, list, delete, wipe
+│       ├── store.py          # MemoryStore: SQLite schema, save, supersede, search, list, delete
 │       ├── privacy.py        # never-store filter
 │       ├── logtext.py        # log-safe text sanitization
 │       ├── config.py         # env loading, Settings, defaults and limits
@@ -82,10 +84,11 @@ Principles:
 ├── tests/
 │   ├── __init__.py
 │   ├── test_package.py       # package imports and has a docstring
-│   ├── conftest.py           # (planned) shared tmp_path fixtures with a sample memory database
-│   ├── fakes.py              # (planned) FakeLLM, FakeEmbedder, run_scripted, assert_history_valid
-│   ├── helpers.py            # (planned)
-│   └── test_<module>.py      # (planned) one per source module, plus test_live_llm.py (live, deselected by default)
+│   ├── conftest.py           # shared tmp_path fixtures with a sample memory database
+│   ├── fakes.py              # FakeLLM, FakeEmbedder, run_scripted, assert_history_valid
+│   ├── scenario_checks.py    # shared assertions for scenario replay and live runs
+│   ├── scenario_data.py      # dataclasses and definitions for the 6 scenarios
+│   └── test_<module>.py      # unit/integration tests, plus test_live_llm.py and test_live_recall.py (live, deselected by default)
 ├── README.md                 # setup, usage, how it works, known limits, lessons learned
 ├── pyproject.toml            # setuptools, ruff, strict mypy, pytest settings
 ├── requirements.txt          # pinned runtime dependencies
@@ -103,12 +106,12 @@ Items marked "(planned)" and the module list are a starting point. Add a module 
 
 | Module | Responsibility | May import | Must not import |
 |---|---|---|---|
-| `cli.py` | Parse CLI args, configure logging on `stderr`, wire settings, store, registry, LLM client and agent; pass today's date into the agent; run single or interactive mode; list, export (`--export-memories`, JSON without embeddings), delete (`--delete-memory`), and wipe (`--wipe-memories`) memories (delete after a confirmation, wipe after a typed confirmation word); map errors to exit codes | `agent`, `llm`, `embeddings`, `store`, `profile`, `tools` (`build_default_registry`), `config`, `errors` | individual tool modules |
+| `cli.py` | Parse CLI args, configure logging on `stderr`, wire settings, store, registry, LLM client and agent; pass today's date into the agent; run single or interactive mode; list and delete (`--delete-memory`, after a confirmation) memories; map errors to exit codes. (planned) export (`--export-memories`, JSON without embeddings) and wipe (`--wipe-memories`, after a typed confirmation word) | `agent`, `llm`, `embeddings`, `store`, `profile`, `tools` (`build_default_registry`), `tools._text`, `models`, `config`, `errors` | individual tool modules |
 | `agent.py` | Keep immutable message `history` (trimmed to `MAX_HISTORY_TURNS` user turns when sent to the model), expose `SYSTEM_PROMPT`, accept today's date and end the system text with it, call the LLM, dispatch tool requests sequentially, enforce `max_iterations`, stop on a final answer, catch `ToolError` and truncate observations, log one line per step/call | `llm` (`LLMClient`), `logtext`, `models`, `tools.registry`, `errors` | `cli`, `config`, `store`, individual tool modules |
 | `profile.py` | Select up to `MAX_PROFILE_FACTS` active memories (capped per category first) and format them as a labelled data block | `store`, `models`, `tools._text` | `agent`, `llm`, `cli` |
 | `llm.py` | `LLMClient` protocol, the concrete client and `build_llm_client`: build requests, replay thought signatures, enforce timeout and 5 MB response cap, bounded retries, secret-safe error mapping | `httpx`, `models`, `config`, `errors` | `agent`, `tools`, `store` |
-| `embeddings.py` | `EmbeddingClient` protocol and the local `fastembed` implementation | `fastembed`, `numpy`, `config`, `errors` | `agent`, `llm`, `tools`, `store` |
-| `store.py` | `MemoryStore`: schema (including optional `event_date` for `exam_date`), parameterized queries, transactions, supersede, similarity search over active rows, delete with history, wipe all | `sqlite3`, `numpy`, `embeddings` (protocol), `models`, `errors` | `agent`, `llm`, `tools`, `cli` |
+| `embeddings.py` | `EmbeddingClient` protocol and the local `fastembed` implementation | `fastembed`, `config`, `errors` | `agent`, `llm`, `tools`, `store` |
+| `store.py` | `MemoryStore`: schema (including optional `event_date` for `exam_date`), parameterized queries, transactions, supersede, similarity search over active rows, delete with history; (planned) wipe all | `sqlite3`, `numpy`, `embeddings` (protocol), `models`, `errors` | `agent`, `llm`, `tools`, `cli` |
 | `privacy.py` | Detect recognizable secrets and sensitive patterns | stdlib | everything else in the package |
 | `logtext.py` | `safe_log_text`: sanitize untrusted strings for single-line, bounded logging | stdlib | `agent`, `llm`, `tools`, `cli` |
 | `models.py` | Shared data types | stdlib | everything else in the package |
@@ -161,18 +164,13 @@ sequenceDiagram
     User->>CLI: --list-memories
     CLI->>Store: list (active and superseded)
     Store-->>User: ID, category, date, text
-    User->>CLI: --export-memories
-    CLI->>Store: export (without embeddings)
-    Store-->>User: JSON on stdout
     User->>CLI: --delete-memory ID
     CLI->>User: confirm?
     User->>CLI: yes
     CLI->>Store: delete the memory and its older versions
-    User->>CLI: --wipe-memories
-    CLI->>User: type wipe to confirm
-    User->>CLI: wipe
-    CLI->>Store: wipe all memories
 ```
+
+(planned) `--export-memories` (JSON without embeddings) and `--wipe-memories` (typed confirmation word) will also run outside the loop.
 
 ---
 

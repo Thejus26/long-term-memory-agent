@@ -33,7 +33,7 @@ Relation to the roadmap: fifth task of Sprint 5. It needs spec 30. Spec 36 repea
 
 2. `scripts/run_live.py` runs each scenario on its own temporary database, with a new agent per session.
 3. It writes `docs/transcripts/<scenario-slug>.md` with the date, model, messages, tool calls, results and final memories.
-4. It never reads or writes `data/`.
+4. It never reads or writes user data in `data/`. The shared embedding model cache (`data/models`) is allowed.
 5. A failed scenario is recorded and the rest still run.
 
 **Review (subtask 5.5.3)**

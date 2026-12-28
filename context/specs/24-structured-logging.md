@@ -93,6 +93,7 @@ The format is inferred.
 
 - **Contradiction flagged**: `coding-standards.md` section 7 logs memory IDs in the agent's line, but the agent only gets text back from a tool. The tools log the IDs instead.
 - **Assumption**: the line format.
+- **Changed after review**: requirement 6 is replaced. Only registered tool names are logged; any other is `unknown`, because a made-up name could hold a key or a fact. No quoting is needed.
 
 ## 11. Milestones
 

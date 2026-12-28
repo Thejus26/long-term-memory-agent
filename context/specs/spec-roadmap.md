@@ -378,6 +378,17 @@ Check the success measure for search.
 - **Done when**: the README and context docs match what was built, and all four gates pass.
 - [ ] **5.12.1** Document the added behaviors that were built and note any that were cut. (1.5h) Done when: every flag and limit listed exists.
 
+### Task 5.13: CLI follow-ups from review (added 2026-12-28)
+- **Phase**: Sprint 5
+- **Priority**: nice-to-have · **Effort**: M (4.5h, inferred)
+- **Depends on**: 5.2
+- **Done when**: each item below is fixed, or accepted and written down as a known limit.
+- [ ] **5.13.1** Let a memory with unreadable text be deleted: `cli.py` calls `versions()`, which decodes the text, before `delete()`, so the command exits 5. (1.5h) Done when: a corrupt row can be removed after a confirmation.
+- [ ] **5.13.2** Keep third-party output from showing host paths: `-vv` turns on DEBUG for every library, and Python warnings print source paths at any level. (1h) Done when: a test shows no library path at any verbosity.
+- [ ] **5.13.3** Check `Ctrl+C` by hand in PowerShell at the chat prompt and the delete prompt; Windows may raise `EOFError` first and exit 0. (0.5h) Done when: both exit 130, or the behaviour is fixed.
+- [ ] **5.13.4** Restore logging handlers and levels after each test in `tests/test_cli.py`. (0.5h) Done when: no test leaves the root logger changed.
+- [ ] **5.13.5** Tidy up: import `MAX_MEMORY_CHARS` instead of repeating 500, name the exit code for unexpected errors, remove the unused logger, close the LLM HTTP client. (1h) Done when: all four gates pass.
+
 ---
 
 ## Planning Answers (2026-12-24)
