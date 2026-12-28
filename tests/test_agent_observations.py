@@ -154,7 +154,7 @@ def test_warning_logs_tool_name_and_count_without_text(
     assert record.levelno == logging.WARNING
     # Compare the whole message so that even a short preview of the result fails.
     assert record.getMessage() == (
-        f"Truncated tool observation from big_tool ({dropped} characters dropped)."
+        f"observation_truncated name=big_tool error=Truncation dropped_chars={dropped}"
     )
 
 

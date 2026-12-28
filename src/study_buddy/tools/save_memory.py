@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date
 from typing import Any
@@ -17,6 +18,8 @@ from study_buddy.privacy import find_sensitive
 from study_buddy.store import MemoryStore
 from study_buddy.tools._text import clean_text
 from study_buddy.tools.registry import ToolFunction
+
+logger = logging.getLogger(__name__)
 
 _TOOL_NAME = "save_memory"
 _STORE_ERROR_MESSAGE = "Failed to save memory due to a storage error."
@@ -103,6 +106,7 @@ def make_save_memory(store: MemoryStore, max_chars: int, max_saves: int) -> Tool
 
         sensitive_label = find_sensitive(cleaned)
         if sensitive_label is not None:
+            logger.warning("save_refused reason=%s", sensitive_label)
             return f"Not saved: this looks like {sensitive_label}. Do not save it."
 
         # JSON Schema "integer" also accepts integral floats like 3.0.
@@ -158,10 +162,12 @@ def make_save_memory(store: MemoryStore, max_chars: int, max_saves: int) -> Tool
 
         saves_this_turn += 1
         if replaces_id_int is not None:
+            logger.info("memory_saved id=%d replaced=%d", saved.id, replaces_id_int)
             return (
                 f"Saved memory {saved.id} ({saved.category.value}). "
                 f"Memory {replaces_id_int} is now outdated: do not use its value."
             )
+        logger.info("memory_saved id=%d", saved.id)
         return f"Saved memory {saved.id} ({saved.category.value})."
 
     schema = ToolSchema(

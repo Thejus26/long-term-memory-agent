@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
 from copy import deepcopy
 
 from study_buddy.errors import LLMError, MaxIterationsError, ToolError
@@ -52,6 +53,14 @@ class Agent:
         # Tool arguments are mutable dicts, so copy to keep callers out of the replayed history.
         return tuple(deepcopy(self._history))
 
+    def _log_tool_name(self, name: str) -> str:
+        """Return a registered tool's name, or ``unknown``.
+
+        Any other name is text the model made up, which could hold a key or a fact.
+        """
+        registered = any(schema.name == name for schema in self._registry.schemas())
+        return safe_log_text(name) if registered else "unknown"
+
     def _truncate_observation(self, text: str, tool_name: str) -> str:
         """Cut an observation to ``max_observation_chars``, counting the marker inside the limit."""
         if len(text) <= self._max_observation_chars:
@@ -67,8 +76,8 @@ class Agent:
             kept = new_kept
 
         logger.warning(
-            "Truncated tool observation from %s (%d characters dropped).",
-            safe_log_text(tool_name),
+            "observation_truncated name=%s error=Truncation dropped_chars=%d",
+            self._log_tool_name(tool_name),
             dropped,
         )
         return f"{text[:kept]}{marker}"
@@ -96,12 +105,20 @@ class Agent:
         self._history.append(Message(role="user", content=user_input))
 
         tools = self._registry.schemas()
-        for _ in range(self._max_iterations):
+        for step in range(1, self._max_iterations + 1):
             try:
                 response = self._llm.send(self._messages_for_request(), tools, self._system_prompt)
-            except LLMError:
+            except LLMError as exc:
+                logger.error("error=%s", type(exc).__name__)
                 del self._history[history_len:]
                 raise
+
+            requested = (
+                ",".join(self._log_tool_name(req.name) for req in response.tool_requests)
+                if response.tool_requests
+                else "none"
+            )
+            logger.info("step=%d requested_tools=%s", step, requested)
 
             if not response.tool_requests:
                 self._history.append(Message(role="assistant", content=response.text))
@@ -109,11 +126,30 @@ class Agent:
 
             tool_messages: list[Message] = []
             for request in response.tool_requests:
+                start = time.perf_counter()
+                error_type: str | None = None
                 try:
                     observation = self._registry.execute(request.name, request.arguments)
                 except ToolError as exc:
+                    error_type = type(exc).__name__
                     observation = f"Error: {exc}"
                 observation = self._truncate_observation(observation, request.name)
+                duration_ms = int((time.perf_counter() - start) * 1000)
+                if error_type is None:
+                    logger.info(
+                        "tool_call name=%s duration_ms=%d ok=true result_chars=%d",
+                        self._log_tool_name(request.name),
+                        duration_ms,
+                        len(observation),
+                    )
+                else:
+                    logger.warning(
+                        "tool_call name=%s duration_ms=%d ok=false error=%s result_chars=%d",
+                        self._log_tool_name(request.name),
+                        duration_ms,
+                        error_type,
+                        len(observation),
+                    )
                 tool_messages.append(
                     Message(role="tool", content=observation, tool_call_id=request.id)
                 )
@@ -129,4 +165,5 @@ class Agent:
             )
             self._history.extend(tool_messages)
 
+        logger.warning("error=MaxIterationsError iterations=%d", self._max_iterations)
         raise MaxIterationsError(self._max_iterations)
