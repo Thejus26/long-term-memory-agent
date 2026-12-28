@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from study_buddy.agent import Agent
@@ -78,6 +80,7 @@ def _make_agent(
         system_prompt="You are a study buddy.",
         max_iterations=max_iterations,
         max_observation_chars=1000,
+        today=date(2026, 12, 28),
         profile=profile,
     )
 

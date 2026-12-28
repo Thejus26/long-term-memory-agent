@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from study_buddy.agent import _MIN_OBSERVATION_CHARS, Agent
@@ -100,6 +102,7 @@ def _make_agent(
     system_prompt: str = "You are a study buddy.",
     max_iterations: int = 5,
     max_observation_chars: int = 500,
+    today: date = date(2030, 3, 15),
     profile: str | None = None,
 ) -> Agent:
     return Agent(
@@ -108,6 +111,7 @@ def _make_agent(
         system_prompt=system_prompt,
         max_iterations=max_iterations,
         max_observation_chars=max_observation_chars,
+        today=today,
         profile=profile,
     )
 
@@ -263,13 +267,13 @@ def test_profile_placement_over_two_turns() -> None:
 
     # First call: profile prefixes first user message only, not system.
     first_messages, first_system = llm.calls[0].messages, llm.calls[0].system
-    assert first_system == "You are a study buddy."
+    assert first_system == "You are a study buddy.\n\nToday's date is 2030-03-15."
     assert first_messages[0].content.startswith(profile)
     assert first_messages[0].content.endswith("Turn 1")
 
     # Second call: only the first user message carries the profile.
     second_messages, second_system = llm.calls[1].messages, llm.calls[1].system
-    assert second_system == "You are a study buddy."
+    assert second_system == "You are a study buddy.\n\nToday's date is 2030-03-15."
     assert second_messages[0].content.startswith(profile)
     assert second_messages[2].content == "Turn 2"
     assert profile not in second_messages[2].content
@@ -379,3 +383,22 @@ def test_interrupted_tool_leaves_no_half_turn() -> None:
 
     assert agent.run("Try again") == "Recovered."
     assert_history_valid(agent.history)
+
+
+def test_system_prompt_ends_with_todays_date_on_every_call() -> None:
+    fixed_date = date(2030, 3, 15)
+    llm = FakeLLM(
+        [
+            LLMResponse(
+                text="",
+                tool_requests=(ToolRequest(id="c1", name="echo", arguments={"text": "hi"}),),
+            ),
+            LLMResponse(text="Done."),
+        ]
+    )
+    agent = _make_agent(llm, _make_registry(), today=fixed_date)
+
+    assert agent.run("Check") == "Done."
+    assert len(llm.calls) == 2
+    for call in llm.calls:
+        assert call.system.endswith("Today's date is 2030-03-15.")

@@ -6,6 +6,7 @@ import logging
 import sys
 import time
 from copy import deepcopy
+from datetime import date
 
 from study_buddy.errors import LLMError, MaxIterationsError, ToolError
 from study_buddy.llm import LLMClient
@@ -30,6 +31,7 @@ class Agent:
         system_prompt: str,
         max_iterations: int,
         max_observation_chars: int,
+        today: date,
         profile: str | None = None,
     ) -> None:
         if not system_prompt.strip():
@@ -41,7 +43,7 @@ class Agent:
 
         self._llm = llm
         self._registry = registry
-        self._system_prompt = system_prompt
+        self._system_prompt = f"{system_prompt}\n\nToday's date is {today.isoformat()}."
         self._max_iterations = max_iterations
         self._max_observation_chars = max_observation_chars
         self._profile = profile

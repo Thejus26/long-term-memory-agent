@@ -1,18 +1,57 @@
-# Current Feature
+# Current Feature: todays-date
 
 <!-- Loaded by /feature load -->
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Measurable criteria and deliverables for the feature -->
+Spec: `context/specs/25-todays-date-and-upcoming-exams.md` (roadmap 4.6). Branch: `feature/todays-date`.
+
+**Deliverables**
+
+1. `src/study_buddy/agent.py`: `Agent.__init__` takes a required `today: date` and never reads the clock. The `system` text of every model call ends with `Today's date is YYYY-MM-DD.`, with or without a profile.
+2. `src/study_buddy/profile.py`: `build_profile` takes `today`. A fact with an `event_date` shows it, and a date before today adds `(past)`.
+3. Same file: within `exam_date`, today and later come first (soonest first), then past ones (newest date first), then undated ones. Other categories stay newest first. Past facts stay active and searchable.
+4. Tests: `tests/test_profile.py` and `tests/test_agent.py`.
+
+**Key signatures**
+
+```python
+def build_profile(
+    store: MemoryStore, max_facts: int, max_chars: int, max_per_category: int, today: date
+) -> str | None: ...
+
+Agent(llm, registry, *, system_prompt: str, max_iterations: int,
+      max_observation_chars: int, today: date, profile: str | None = None)
+```
+
+Profile line: `[3] exam_date 2026-12-10 (past): Chemistry exam`. A fact with no date keeps `[id] category: text`.
+
+**Errors**: no new `StudyBuddyError` subclass and no new tool schema.
+
+**Test scenarios**
+
+- Exams dated yesterday, today and tomorrow: only yesterday is marked `(past)`; today counts as upcoming.
+- Several upcoming exams come soonest first, saved in a different order from their dates.
+- Several past exams follow the upcoming ones, newest date first.
+- An `exam_date` fact with no date is listed after the dated ones.
+- The per-category cap keeps the soonest exams, not the newest saved.
+- Other categories stay newest first; a past exam is still returned by `store.active()`.
+- With a fixed date, every `FakeLLM` call's `system` ends with the date line, including the calls after a tool result.
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements -->
+- `build_profile` already has `max_per_category` (spec 13), which the spec's interface leaves out. Keep it.
+- The order must be applied before the two-pass cap selection and again in the final grouping sort, so use one sort key for both.
+- Only the app's `today` goes into `system`, never stored text. The profile stays in the first user message.
+- A chat that runs past midnight keeps the date from session start.
+- Nothing in `src/` calls `Agent` or `build_profile` yet, so only tests need updating: the `Agent` helpers in `test_agent.py`, `test_agent_guards.py`, `test_agent_observations.py` and `test_logging.py`, and the `build_profile` calls in `test_profile.py`.
+- Same-date exams: newest saved first (inferred).
+- Open (spec section 10): past exams stay inside the `exam_date` group, ahead of weak spots, and can use up profile places. The spec recommends moving them to the end of the whole order, but keeps them in the group until decided.
+- Spec section 10 calls soonest-first unconfirmed. `.claude/rules/python-standards.md` already states it, so follow it.
 
 ## History
 

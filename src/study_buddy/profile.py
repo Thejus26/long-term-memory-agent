@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from study_buddy.models import Category, Memory
 from study_buddy.store import MemoryStore
@@ -35,20 +36,45 @@ def _neutralize_delimiters(text: str) -> str:
     return _DELIMITER_START.sub("(", text)
 
 
+def _profile_sort_key(memory: Memory, today: date) -> tuple[int, int, int, int]:
+    """Order by category, then exam date (upcoming soonest, past newest, undated), then id."""
+    category_rank = _CATEGORY_ORDER[memory.category]
+    if memory.category is Category.EXAM_DATE:
+        if memory.event_date is None:
+            return (category_rank, 2, 0, -memory.id)
+        ordinal = memory.event_date.toordinal()
+        if memory.event_date >= today:
+            return (category_rank, 0, ordinal, -memory.id)
+        return (category_rank, 1, -ordinal, -memory.id)
+    return (category_rank, 0, 0, -memory.id)
+
+
+def _format_profile_line(memory: Memory, safe_text: str, today: date) -> str:
+    """Format one profile line, showing event_date and ``(past)`` when before ``today``."""
+    if memory.event_date is None:
+        return f"[{memory.id}] {memory.category.value}: {safe_text}"
+    past_marker = " (past)" if memory.event_date < today else ""
+    date_part = f"{memory.event_date.isoformat()}{past_marker}"
+    return f"[{memory.id}] {memory.category.value} {date_part}: {safe_text}"
+
+
 def build_profile(
     store: MemoryStore,
     max_facts: int,
     max_chars: int,
     max_per_category: int,
+    today: date,
 ) -> str | None:
     """Format up to ``max_facts`` active memories as a labelled startup block.
 
     Facts are ordered by category (``goal``, ``exam_date``, ``weak_spot``,
-    ``subject``, ``preference``), newest first within each category. A first
-    pass takes up to ``max_per_category`` non-empty facts per category so one
-    category cannot crowd out the others; a second pass fills any remaining
-    places from the leftover facts in the same order. Selected facts are kept
-    grouped by category, newest first.
+    ``subject``, ``preference``). Within ``exam_date``, dates on or after
+    ``today`` come first (soonest first), then past dates (newest date first),
+    then undated facts; ties and other categories are ordered newest first.
+    A first pass takes up to ``max_per_category`` non-empty facts per category
+    so one category cannot crowd out the others; a second pass fills any
+    remaining places from the leftover facts in the same order. Selected facts
+    are kept in the same grouped order.
 
     Replaced facts are excluded by :meth:`MemoryStore.active`. Each fact text
     is passed through :func:`clean_text` before delimiter neutralization so
@@ -61,7 +87,7 @@ def build_profile(
 
     ordered = sorted(
         store.active(),
-        key=lambda memory: (_CATEGORY_ORDER[memory.category], -memory.id),
+        key=lambda memory: _profile_sort_key(memory, today),
     )
 
     counts: dict[Category, int] = {}
@@ -88,9 +114,7 @@ def build_profile(
     if not selected:
         return None
 
-    selected.sort(key=lambda pair: (_CATEGORY_ORDER[pair[0].category], -pair[0].id))
-    lines = [
-        f"[{memory.id}] {memory.category.value}: {safe_text}" for memory, safe_text in selected
-    ]
+    selected.sort(key=lambda pair: _profile_sort_key(pair[0], today))
+    lines = [_format_profile_line(memory, safe_text, today) for memory, safe_text in selected]
 
     return "\n".join([OPEN_DELIMITER, PROFILE_LABEL, *lines, CLOSE_DELIMITER])

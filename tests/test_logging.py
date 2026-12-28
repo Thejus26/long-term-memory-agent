@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,7 @@ def _agent(
         system_prompt="zqSYSTEM you are a study buddy.",
         max_iterations=max_iterations,
         max_observation_chars=max_observation_chars,
+        today=date(2026, 12, 28),
     )
 
 

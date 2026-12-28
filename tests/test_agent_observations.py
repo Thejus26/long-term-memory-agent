@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import date
 
 import pytest
 
@@ -63,6 +64,7 @@ def _run_once(
         system_prompt="You are a study buddy.",
         max_iterations=5,
         max_observation_chars=limit,
+        today=date(2026, 12, 28),
     )
     agent.run("Go")
     assert_history_valid(agent.history)
@@ -166,6 +168,7 @@ def test_min_observation_chars_boundary() -> None:
             system_prompt="You are a study buddy.",
             max_iterations=1,
             max_observation_chars=_MIN_OBSERVATION_CHARS - 1,
+            today=date(2026, 12, 28),
         )
 
     agent, _ = _run_once("z" * (_MIN_OBSERVATION_CHARS + 5), limit=_MIN_OBSERVATION_CHARS)
