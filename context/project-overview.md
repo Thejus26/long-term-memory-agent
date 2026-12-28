@@ -24,7 +24,7 @@ For example: on Monday you say "My physics exam is on 14 January and I keep mixi
 - Memory write path: a `save_memory` tool the agent calls during the chat, with an exam's real date (`event_date`, `YYYY-MM-DD`) required for `exam_date` facts
 - Memory read path: a small profile of key facts loaded at session start (with today's date given to the model, and past exams marked "(past)" but kept), plus a `search_memory` tool
 - Updating: a newer fact supersedes an older one; the old row is kept, reported to the model as outdated when replaced, and never recalled
-- User control: CLI commands to list memories, export them as JSON to standard output (`--export-memories`, without embeddings), permanently delete one (after a confirmation prompt), and (planned) wipe all memories (`--wipe-memories`, only after a typed confirmation word)
+- User control: CLI commands to list memories, export them as JSON to standard output (`--export-memories`, without embeddings), permanently delete one (after a confirmation prompt), and wipe all memories (`--wipe-memories`, only after a typed confirmation word)
 - A rule that secrets and sensitive personal details are never saved
 - Persistence across separate sessions in SQLite, with local embeddings
 - Caps on the number and size of memories passed to the model, on saves per turn, and on chat history (`MAX_HISTORY_TURNS`, default 10 user turns sent to the model)

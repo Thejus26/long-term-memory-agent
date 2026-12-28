@@ -1,18 +1,68 @@
-# Current Feature
+# Current Feature: wipe-all-memories
 
 <!-- Loaded by /feature load -->
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Define measurable goals for the current feature -->
+Spec: `context/specs/34-wipe-all-memories.md` (roadmap Task 5.8). Branch: `feature/wipe-all-memories`.
+
+Add `--wipe-memories`, which removes every memory after a typed confirmation.
+
+### Deliverables
+
+1. `src/study_buddy/store.py`: `MemoryStore.delete_all()` removes every row (active and superseded) in one transaction and returns the count. Built like `delete()`: `BEGIN IMMEDIATE` inside `self._run`, so a failure removes nothing. `secure_delete = ON` (already set) overwrites deleted content. `AUTOINCREMENT` (already in the schema) stops IDs being reused; do not reset `sqlite_sequence`.
+2. `src/study_buddy/cli.py`: `--wipe-memories` flag and `_cmd_wipe_memories(settings)`:
+   - No memories: say there is nothing to remove, ask nothing, exit 0.
+   - Otherwise show the count and prompt for the word `wipe`.
+   - Any other answer (including `yes` or blank) or end of input: change nothing, exit 0.
+   - Cannot be combined with the other memory flags or a request (exit 2).
+   - `require_llm=False`.
+3. Tests in `tests/test_store.py` and `tests/test_cli.py`, plus the registry check below.
+4. Docs: remove "(planned)" for wipe in `README.md`, `CLAUDE.md`, `.claude/rules/python-standards.md`, `.agents/rules/python-standards.md` and `context/` docs; record in `README.md` that database copies and exports still hold the facts.
+
+### Key Signatures
+
+```python
+def delete_all(self) -> int: ...  # MemoryStore, raises MemoryStoreError
+
+# existing
+MemoryStore(path: Path, embedder: EmbeddingClient, *, check_model: bool = True)
+def _open_store(settings: Settings, *, check_model: bool = True) -> MemoryStore
+def _cmd_delete_memory(settings: Settings, memory_id: int) -> int  # pattern to follow
+```
+
+### Errors
+
+- `MemoryStoreError` from the store; `main()` already maps it to "Error: memory store operation failed." and exit 5.
+- Ctrl+C at the prompt: existing handling, exit 130, nothing removed.
+
+### Tool Schema
+
+No tool change. The registry still exposes only `save_memory` and `search_memory`.
+
+### Test Scenarios
+
+- Store: wipes active and superseded rows and returns the count; empty database returns 0; deleted text absent from the file bytes; a failure partway removes nothing; the next save gets a new, higher ID.
+- CLI: `wipe` removes all; `yes`, blank and end of input change nothing; empty store asks nothing; flag combined with another memory flag or a request exits 2; runs without an LLM key; a store with a different embedding model can still be wiped.
+- Least privilege: no registered tool calls `delete` or `delete_all`.
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements -->
+- Only `cli.py` calls `delete_all()`; only `store.py` touches SQLite, with bound parameters.
+- Non-goals: undo or backup, wiping by category, deleting the database file.
+- A chat running at the same time keeps its old profile and can save new facts.
+- Dependencies: standard library only. Specs 05 (wipe-all already in `coding-standards.md` section 3 rule 3) and 28 (CLI) are in place.
+
+### Decisions to confirm at start
+
+- Confirmation word `wipe` and method name `delete_all` are the spec's inferred choices.
+- Model mismatch (spec open question): open with `check_model=False`, as export does, so a mismatch does not block wiping.
+- Counting: `len(store.list_all())` fails on a corrupt row, which would block wiping a damaged store. A small `count()` method (`SELECT COUNT(*)`) avoids this, but the spec does not name it.
+- Strictness of the typed word: `--delete-memory` accepts `yes` after `strip().lower()`; the same rule would accept `WIPE`.
 
 ## History
 

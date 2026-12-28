@@ -431,6 +431,27 @@ class MemoryStore:
 
         return self._run(remove)
 
+    def count(self) -> int:
+        """Return the total number of memory rows (active and superseded)."""
+
+        def _count() -> int:
+            row = self._conn.execute("SELECT COUNT(*) FROM memories").fetchone()
+            return int(row[0]) if row is not None else 0
+
+        return self._run(_count)
+
+    def delete_all(self) -> int:
+        """Delete every memory row (active and superseded) in one transaction."""
+
+        def remove_all() -> int:
+            self._conn.execute("BEGIN IMMEDIATE")
+            cursor = self._conn.execute("DELETE FROM memories")
+            deleted = cursor.rowcount
+            self._conn.execute("COMMIT")
+            return deleted if deleted >= 0 else 0
+
+        return self._run(remove_all)
+
     def close(self) -> None:
         """Close the underlying SQLite connection."""
         self._conn.close()

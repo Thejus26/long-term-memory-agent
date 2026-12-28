@@ -115,6 +115,11 @@ def _parse_args(argv: list[str] | None) -> tuple[argparse.Namespace | None, int 
         help="Delete a memory and its older versions after confirmation.",
     )
     parser.add_argument(
+        "--wipe-memories",
+        action="store_true",
+        help="Delete all stored memories after typing confirmation.",
+    )
+    parser.add_argument(
         "request",
         nargs="?",
         default=None,
@@ -128,12 +133,17 @@ def _parse_args(argv: list[str] | None) -> tuple[argparse.Namespace | None, int 
         return None, code
 
     memory_flags = sum(
-        (bool(args.list_memories), bool(args.export_memories), args.delete_memory is not None)
+        (
+            bool(args.list_memories),
+            bool(args.export_memories),
+            args.delete_memory is not None,
+            bool(args.wipe_memories),
+        )
     )
     if memory_flags > 1:
         _write_line(
-            "Error: --list-memories, --export-memories, and --delete-memory"
-            " cannot be used together.",
+            "Error: --list-memories, --export-memories, --delete-memory,"
+            " and --wipe-memories cannot be used together.",
             sys.stderr,
         )
         return None, EXIT_USAGE_ERROR
@@ -240,6 +250,32 @@ def _cmd_delete_memory(settings: Settings, memory_id: int) -> int:
         store.close()
 
 
+def _cmd_wipe_memories(settings: Settings) -> int:
+    store = _open_store(settings, check_model=False)
+    try:
+        total = store.count()
+        if total == 0:
+            _write_line("No memories to delete.", sys.stdout)
+            return EXIT_OK
+
+        _write_line(f"This will permanently delete all {total} memory record(s).", sys.stdout)
+        try:
+            answer = input("Type 'wipe' to delete all memories: ")
+        except EOFError:
+            _write_line("Wipe cancelled.", sys.stdout)
+            return EXIT_OK
+
+        if answer.strip().lower() != "wipe":
+            _write_line("Wipe cancelled.", sys.stdout)
+            return EXIT_OK
+
+        deleted = store.delete_all()
+        _write_line(f"Deleted {deleted} memory record(s).", sys.stdout)
+        return EXIT_OK
+    finally:
+        store.close()
+
+
 def _run_chat(settings: Settings, request: str | None) -> int:
     store = _open_store(settings)
     try:
@@ -302,7 +338,12 @@ def main(argv: list[str] | None = None) -> int:
         return exit_code if exit_code is not None else EXIT_USAGE_ERROR
 
     _configure_logging(args.verbose)
-    require_llm = not (args.list_memories or args.export_memories or args.delete_memory is not None)
+    require_llm = not (
+        args.list_memories
+        or args.export_memories
+        or args.delete_memory is not None
+        or args.wipe_memories
+    )
 
     try:
         settings = load_settings(require_llm=require_llm)
@@ -312,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_export_memories(settings)
         if args.delete_memory is not None:
             return _cmd_delete_memory(settings, args.delete_memory)
+        if args.wipe_memories:
+            return _cmd_wipe_memories(settings)
         return _run_chat(settings, args.request)
     except KeyboardInterrupt:
         _write_line("Interrupted.", sys.stderr)

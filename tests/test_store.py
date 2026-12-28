@@ -503,6 +503,8 @@ def test_failed_delete_removes_nothing(db_path: Path, caplog: pytest.LogCaptureF
         lambda s: s.find_active_by_text("x"),
         lambda s: s.list_all(),
         lambda s: s.delete(1),
+        lambda s: s.count(),
+        lambda s: s.delete_all(),
     ],
 )
 def test_closed_store_raises_store_error(
@@ -871,3 +873,67 @@ def test_path_with_uri_characters_can_be_reopened(tmp_path: Path) -> None:
 )
 def test_read_only_uri(path: PurePath, uri: str) -> None:
     assert _read_only_uri(path) == uri
+
+
+def test_delete_all_wipes_active_and_superseded_and_keeps_autoincrement(db_path: Path) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    try:
+        old = store.save("Old exam date", Category.GOAL)
+        new = store.save("Updated exam date", Category.GOAL, replaces_id=old.id)
+        other = store.save("Other fact", Category.PREFERENCE)
+        assert store.count() == 3
+
+        assert store.delete_all() == 3
+        assert store.count() == 0
+        assert store.list_all() == []
+
+        after = store.save("Fresh fact", Category.GOAL)
+        assert after.id > max(old.id, new.id, other.id)
+    finally:
+        store.close()
+
+
+def test_delete_all_overwrites_text_and_embeddings(db_path: Path) -> None:
+    store = MemoryStore(db_path, _DenseEmbedder())
+    saved = [store.save(f"MARK{i:04d}Z" + "q" * 200, Category.GOAL) for i in range(20)]
+    blobs = dict(store._conn.execute("SELECT id, embedding FROM memories"))  # noqa: SLF001
+    needles = [memory.text[:9].encode() for memory in saved] + list(blobs.values())
+    before = db_path.read_bytes()
+    assert all(memory.text[:9].encode() in before for memory in saved)
+    assert all(blob in before for blob in blobs.values())
+
+    store.delete_all()
+    store.close()
+
+    # Read before any new save, which could reuse the space and hide leftovers.
+    data = db_path.read_bytes()
+    assert not any(needle in data for needle in needles)
+
+
+def test_delete_all_empty_database_returns_zero(db_path: Path) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    try:
+        assert store.count() == 0
+        assert store.delete_all() == 0
+    finally:
+        store.close()
+
+
+def test_delete_all_failure_partway_removes_nothing(db_path: Path) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    try:
+        first = store.save("First fact", Category.GOAL)
+        second = store.save("Second fact", Category.PREFERENCE)
+        store._conn.execute(
+            "CREATE TRIGGER abort_second_delete BEFORE DELETE ON memories"
+            f" WHEN OLD.id = {second.id}"
+            " BEGIN SELECT RAISE(ABORT, 'simulated failure'); END"
+        )
+
+        with pytest.raises(MemoryStoreError):
+            store.delete_all()
+
+        assert store.count() == 2
+        assert {m.id for m in store.list_all()} == {first.id, second.id}
+    finally:
+        store.close()

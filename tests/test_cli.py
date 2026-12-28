@@ -774,3 +774,192 @@ def test_export_memories_invalid_flag_combinations(
 ) -> None:
     assert cli.main(argv) == 2
     assert capsys.readouterr().out == ""
+
+
+def test_wipe_memories_confirmed_deletes_all(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    store = MemoryStore(settings.memory_db, FakeEmbedder())
+    old = store.save("Old fact", Category.GOAL)
+    store.save("New fact", Category.GOAL, replaces_id=old.id)
+    store.close()
+
+    seen_require_llm: list[bool] = []
+
+    def fake_load_settings(*, require_llm: bool = True) -> Settings:
+        seen_require_llm.append(require_llm)
+        return settings
+
+    monkeypatch.setattr(cli, "load_settings", fake_load_settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+    monkeypatch.setattr("builtins.input", lambda _: "wipe")
+
+    assert cli.main(["--wipe-memories"]) == 0
+    assert seen_require_llm == [False]
+    out = capsys.readouterr().out
+    assert "This will permanently delete all 2 memory record(s)." in out
+    assert "Deleted 2 memory record(s)." in out
+
+    check = MemoryStore(settings.memory_db, FakeEmbedder())
+    try:
+        assert check.count() == 0
+    finally:
+        check.close()
+
+
+@pytest.mark.parametrize("answer", ["yes", "", "   ", None])
+def test_wipe_memories_declined_or_eof_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    answer: str | None,
+) -> None:
+    settings = _make_settings(tmp_path)
+    store = MemoryStore(settings.memory_db, FakeEmbedder())
+    store.save("Kept fact", Category.GOAL)
+    store.close()
+
+    def fake_input(_prompt: str) -> str:
+        if answer is None:
+            raise EOFError
+        return answer
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+    monkeypatch.setattr("builtins.input", fake_input)
+
+    assert cli.main(["--wipe-memories"]) == 0
+    assert "Wipe cancelled." in capsys.readouterr().out
+
+    check = MemoryStore(settings.memory_db, FakeEmbedder())
+    try:
+        assert check.count() == 1
+    finally:
+        check.close()
+
+
+def test_wipe_memories_empty_store_asks_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    MemoryStore(settings.memory_db, FakeEmbedder()).close()
+
+    def fail_input(_prompt: str) -> str:
+        raise AssertionError("input() should not be called on an empty store")
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+    monkeypatch.setattr("builtins.input", fail_input)
+
+    assert cli.main(["--wipe-memories"]) == 0
+    assert "No memories to delete." in capsys.readouterr().out
+
+
+def test_wipe_memories_allows_model_mismatch(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    store = MemoryStore(settings.memory_db, FakeEmbedder(model_name="model-a"))
+    store.save("Fact from old model", Category.GOAL)
+    store.close()
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(
+        cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder(model_name="model-b")
+    )
+    monkeypatch.setattr("builtins.input", lambda _: "wipe")
+
+    assert cli.main(["--wipe-memories"]) == 0
+    assert "Deleted 1 memory record(s)." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--wipe-memories", "--list-memories"],
+        ["--wipe-memories", "--export-memories"],
+        ["--wipe-memories", "--delete-memory", "1"],
+        ["--wipe-memories", "hello"],
+    ],
+)
+def test_wipe_memories_invalid_flag_combinations(
+    argv: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # If the guard regressed, loading real settings would open the real database.
+    loaded: list[bool] = []
+
+    def refuse_load_settings(**_: object) -> Settings:
+        loaded.append(True)
+        raise AssertionError("settings must not be loaded")
+
+    monkeypatch.setattr(cli, "load_settings", refuse_load_settings)
+
+    assert cli.main(argv) == 2
+    assert loaded == []
+    assert capsys.readouterr().out == ""
+
+
+def test_wipe_memories_removes_an_unreadable_row(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    store = MemoryStore(settings.memory_db, FakeEmbedder())
+    store.save("Damaged fact", Category.GOAL)
+    store.close()
+    conn = sqlite3.connect(str(settings.memory_db))
+    with conn:
+        conn.execute("UPDATE memories SET category = 'bogus'")
+    conn.close()
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+    monkeypatch.setattr("builtins.input", lambda _: "wipe")
+
+    assert cli.main(["--wipe-memories"]) == 0
+    assert "Deleted 1 memory record(s)." in capsys.readouterr().out
+
+    check = MemoryStore(settings.memory_db, FakeEmbedder())
+    try:
+        assert check.count() == 0
+    finally:
+        check.close()
+
+
+def test_registered_tools_cannot_delete_or_wipe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from study_buddy.tools import build_default_registry
+
+    settings = _make_settings(tmp_path)
+    store = MemoryStore(settings.memory_db, FakeEmbedder())
+    deletions: list[str] = []
+    monkeypatch.setattr(store, "delete", lambda *_: deletions.append("delete"))
+    monkeypatch.setattr(store, "delete_all", lambda: deletions.append("delete_all"))
+    try:
+        registry = build_default_registry(settings, store)
+        assert {schema.name for schema in registry.schemas()} == {"save_memory", "search_memory"}
+
+        registry.execute("save_memory", {"text": "Wants to pass algebra", "category": "goal"})
+        old_id = store.active()[0].id
+        registry.execute(
+            "save_memory",
+            {"text": "Wants to ace algebra", "category": "goal", "replaces_id": old_id},
+        )
+        registry.execute("search_memory", {"query": "algebra"})
+
+        # Both saves ran, so the handlers were really exercised.
+        assert store.count() == 2
+        assert deletions == []
+    finally:
+        store.close()
