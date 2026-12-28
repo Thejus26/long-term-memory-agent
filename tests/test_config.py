@@ -490,3 +490,13 @@ def test_loading_creates_nothing_on_disk(
     assert settings.memory_db == db_path.resolve()
     assert not db_path.exists()
     assert not db_path.parent.exists()
+
+
+def test_llm_settings_optional_when_not_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clear_known_env(monkeypatch)
+
+    settings = load_settings(tmp_path / ".env", require_llm=False)
+
+    assert (settings.llm_api_key, settings.llm_base_url, settings.model_name) == ("", "", "")
