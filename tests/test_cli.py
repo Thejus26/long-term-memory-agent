@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
+import sqlite3
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -536,3 +538,239 @@ def test_unexpected_error_shows_traceback_only_at_debug(
     assert "Error: an unexpected error occurred." in captured.err
     assert ("Traceback" in captured.err) is traceback_shown
     assert "secret-key-123" not in captured.out + captured.err
+
+
+_EXPORT_KEYS = frozenset({"id", "text", "category", "created_at", "event_date", "superseded_by"})
+
+
+def _snapshot(path: Path) -> tuple[list[Any], list[Any]]:
+    """Every column of every row, including embeddings and ``meta``."""
+    conn = sqlite3.connect(path)
+    try:
+        return (
+            conn.execute("SELECT * FROM memories ORDER BY id").fetchall(),
+            conn.execute("SELECT * FROM meta ORDER BY key").fetchall(),
+        )
+    finally:
+        conn.close()
+
+
+def _run_sql(path: Path, sql: str) -> None:
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            conn.execute(sql)
+    finally:
+        conn.close()
+
+
+def test_export_memories_empty_db(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(
+        cli,
+        "FastEmbedClient",
+        lambda *_args, **_kwargs: FakeEmbedder(),
+    )
+
+    assert cli.main(["--export-memories"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == []
+    assert captured.out.strip() == "[]"
+
+
+def test_export_memories_replaced_dated_and_exact_keys(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    embedder = FakeEmbedder()
+    store = MemoryStore(settings.memory_db, embedder)
+    first = store.save("Biology exam soon", Category.EXAM_DATE, event_date=date(2026, 5, 1))
+    second = store.save(
+        "Biology exam moved",
+        Category.EXAM_DATE,
+        event_date=date(2026, 5, 10),
+        replaces_id=first.id,
+    )
+    store.close()
+    rows_before = _snapshot(settings.memory_db)
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: embedder)
+
+    assert cli.main(["--export-memories"]) == 0
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    assert [item["id"] for item in data] == [first.id, second.id]
+    assert all(set(item.keys()) == _EXPORT_KEYS for item in data)
+    assert data[0]["superseded_by"] == second.id
+    assert data[0]["event_date"] == "2026-05-01"
+    assert data[0]["category"] == "exam_date"
+    assert data[1]["superseded_by"] is None
+    assert data[1]["event_date"] == "2026-05-10"
+
+    assert _snapshot(settings.memory_db) == rows_before
+
+
+def test_export_memories_ascii_escapes_and_raw_text(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    raw_text = "Café résumé 日本語\x07\nline2"
+    embedder = FakeEmbedder()
+    store = MemoryStore(settings.memory_db, embedder)
+    store.save(raw_text, Category.PREFERENCE)
+    store.close()
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: embedder)
+
+    assert cli.main(["--export-memories"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.isascii()
+    data = json.loads(captured.out)
+    assert data[0]["text"] == raw_text
+
+
+def test_export_memories_parses_json_with_vv(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+    original_list_all = MemoryStore.list_all
+
+    def _logging_list_all(self: MemoryStore) -> list[Memory]:
+        logging.getLogger("study_buddy.store").debug("probe-log")
+        return original_list_all(self)
+
+    monkeypatch.setattr(MemoryStore, "list_all", _logging_list_all)
+
+    assert cli.main(["-vv", "--export-memories"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == []
+    assert "probe-log" in captured.err
+
+
+def test_export_memories_without_gemini_key(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _use_real_settings_without_llm(monkeypatch, tmp_path)
+
+    assert cli.main(["--export-memories"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+
+
+def test_export_memories_allows_model_mismatch_but_list_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    other_embedder = FakeEmbedder(model_name="other-model")
+    store = MemoryStore(settings.memory_db, other_embedder)
+    store.save("Saved under old model", Category.PREFERENCE)
+    store.close()
+
+    current_embedder = FakeEmbedder(model_name=settings.embedding_model)
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: current_embedder)
+
+    assert cli.main(["--export-memories"]) == 0
+    export_out = capsys.readouterr().out
+    assert json.loads(export_out)[0]["text"] == "Saved under old model"
+
+    assert cli.main(["--list-memories"]) == 5
+    list_captured = capsys.readouterr()
+    assert list_captured.out == ""
+    assert "Error: memory store operation failed." in list_captured.err
+
+    monkeypatch.setattr(cli, "build_llm_client", lambda _: _FakeLLM([]))
+    assert cli.main(["hi"]) == 5
+    assert capsys.readouterr().out == ""
+
+
+def test_export_memories_damaged_db_exits_5(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    settings.memory_db.write_bytes(b"not a sqlite database")
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+
+    assert cli.main(["--export-memories"]) == 5
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Error: memory store operation failed." in captured.err
+
+
+def test_export_memories_bad_row_exits_5_without_partial_output(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    store = MemoryStore(settings.memory_db, FakeEmbedder())
+    store.save("Good fact", Category.GOAL)
+    store.save("Bad fact", Category.PREFERENCE)
+    store.close()
+    _run_sql(settings.memory_db, "UPDATE memories SET category = 'bogus' WHERE id = 2")
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+
+    assert cli.main(["--export-memories"]) == 5
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Error: memory store operation failed." in captured.err
+
+
+def test_export_memories_does_not_record_missing_model_name(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = _make_settings(tmp_path)
+    store = MemoryStore(settings.memory_db, FakeEmbedder())
+    store.save("Kept fact", Category.GOAL)
+    store.close()
+    _run_sql(settings.memory_db, "DELETE FROM meta WHERE key = 'embedding_model'")
+    before = _snapshot(settings.memory_db)
+
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "FastEmbedClient", lambda *_args, **_kwargs: FakeEmbedder())
+
+    assert cli.main(["--export-memories"]) == 0
+    assert json.loads(capsys.readouterr().out)[0]["text"] == "Kept fact"
+    assert _snapshot(settings.memory_db) == before
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--export-memories", "--list-memories"],
+        ["--export-memories", "--delete-memory", "1"],
+        ["--export-memories", "hello"],
+    ],
+)
+def test_export_memories_invalid_flag_combinations(
+    argv: list[str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(argv) == 2
+    assert capsys.readouterr().out == ""

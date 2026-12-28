@@ -3,7 +3,7 @@
 - **Document**: `context/code-build.md`
 - **Component**: Environment, Dependencies, Testing Harness & Quality Gates
 - **Target Stack**: Python 3.10+, `.venv` virtual environment, pytest, ruff, mypy
-- **Status**: The environment, tooling, app modules, scripts, and tests are in place. `--export-memories` and `--wipe-memories` are still planned.
+- **Status**: The environment, tooling, app modules, scripts, and tests are in place. `--wipe-memories` is still planned.
 - **Enforced by**: `.claude/rules/build.md` and the `guard-python-env.py` hook (mirrored in `.agents/`)
 
 ---
@@ -70,7 +70,7 @@ The first use of the embedding model downloads it once. Offline tests need no ke
 | **Run the app (interactive)** | `.\.venv\Scripts\python.exe -m study_buddy` |
 | **Run one request** | `.\.venv\Scripts\python.exe -m study_buddy "<request>"` (`-v` INFO, `-vv` DEBUG) |
 | **List memories** | `.\.venv\Scripts\python.exe -m study_buddy --list-memories` |
-| **Export memories** (planned, JSON without embeddings) | `.\.venv\Scripts\python.exe -m study_buddy --export-memories` |
+| **Export memories** (JSON without embeddings) | `.\.venv\Scripts\python.exe -m study_buddy --export-memories` |
 | **Delete a memory** (asks first) | `.\.venv\Scripts\python.exe -m study_buddy --delete-memory <id>` |
 | **Wipe all memories** (planned, typed confirmation) | `.\.venv\Scripts\python.exe -m study_buddy --wipe-memories` |
 | **Saved live runs** (opt-in) | `.\.venv\Scripts\python.exe scripts\run_live.py` |

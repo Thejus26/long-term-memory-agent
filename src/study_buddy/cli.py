@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 import traceback
@@ -103,6 +104,11 @@ def _parse_args(argv: list[str] | None) -> tuple[argparse.Namespace | None, int 
         help="List all stored memories and exit.",
     )
     parser.add_argument(
+        "--export-memories",
+        action="store_true",
+        help="Export all stored memories as JSON to stdout and exit.",
+    )
+    parser.add_argument(
         "--delete-memory",
         metavar="ID",
         default=None,
@@ -121,13 +127,17 @@ def _parse_args(argv: list[str] | None) -> tuple[argparse.Namespace | None, int 
         code = exc.code if isinstance(exc.code, int) else EXIT_USAGE_ERROR
         return None, code
 
-    if args.list_memories and args.delete_memory is not None:
+    memory_flags = sum(
+        (bool(args.list_memories), bool(args.export_memories), args.delete_memory is not None)
+    )
+    if memory_flags > 1:
         _write_line(
-            "Error: --list-memories and --delete-memory cannot be used together.",
+            "Error: --list-memories, --export-memories, and --delete-memory"
+            " cannot be used together.",
             sys.stderr,
         )
         return None, EXIT_USAGE_ERROR
-    if (args.list_memories or args.delete_memory is not None) and args.request is not None:
+    if memory_flags and args.request is not None:
         _write_line("Error: a request cannot be combined with a memory flag.", sys.stderr)
         return None, EXIT_USAGE_ERROR
     if args.delete_memory is not None:
@@ -157,10 +167,10 @@ def _format_memory_line(memory: Memory) -> str:
     return f"#{memory.id} [{memory.category.value}] ({date_part}) {text}{suffix}"
 
 
-def _open_store(settings: Settings) -> MemoryStore:
+def _open_store(settings: Settings, *, check_model: bool = True) -> MemoryStore:
     """Open the SQLite memory store with a lazy FastEmbed client."""
     embedder = FastEmbedClient(settings.embedding_model, cache_dir=DEFAULT_MODEL_CACHE_DIR)
-    return MemoryStore(settings.memory_db, embedder)
+    return MemoryStore(settings.memory_db, embedder, check_model=check_model)
 
 
 def _cmd_list_memories(settings: Settings) -> int:
@@ -176,6 +186,28 @@ def _cmd_list_memories(settings: Settings) -> int:
 
     for memory in memories:
         _write_line(_format_memory_line(memory), sys.stdout)
+    return EXIT_OK
+
+
+def _cmd_export_memories(settings: Settings) -> int:
+    store = _open_store(settings, check_model=False)
+    try:
+        memories = store.list_all()
+    finally:
+        store.close()
+
+    payload = [
+        {
+            "id": memory.id,
+            "text": memory.text,
+            "category": memory.category.value,
+            "created_at": memory.created_at.isoformat(),
+            "event_date": memory.event_date.isoformat() if memory.event_date is not None else None,
+            "superseded_by": memory.superseded_by,
+        }
+        for memory in memories
+    ]
+    _write_line(json.dumps(payload, ensure_ascii=True), sys.stdout)
     return EXIT_OK
 
 
@@ -270,12 +302,14 @@ def main(argv: list[str] | None = None) -> int:
         return exit_code if exit_code is not None else EXIT_USAGE_ERROR
 
     _configure_logging(args.verbose)
-    require_llm = not (args.list_memories or args.delete_memory is not None)
+    require_llm = not (args.list_memories or args.export_memories or args.delete_memory is not None)
 
     try:
         settings = load_settings(require_llm=require_llm)
         if args.list_memories:
             return _cmd_list_memories(settings)
+        if args.export_memories:
+            return _cmd_export_memories(settings)
         if args.delete_memory is not None:
             return _cmd_delete_memory(settings, args.delete_memory)
         return _run_chat(settings, args.request)

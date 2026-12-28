@@ -64,7 +64,7 @@ Principles:
 │   └── study_buddy/
 │       ├── __init__.py
 │       ├── __main__.py       # `python -m study_buddy` -> cli.main()
-│       ├── cli.py            # entry point; memory list/delete (export/wipe planned); only module that prints or prompts
+│       ├── cli.py            # entry point; memory list/export/delete (wipe planned); only module that prints or prompts
 │       ├── agent.py          # SYSTEM_PROMPT + Agent tool-calling loop
 │       ├── profile.py        # builds the startup profile block from stored memories
 │       ├── llm.py            # LLMClient protocol, Gemini (OpenAI-compatible) client, build_llm_client
@@ -106,7 +106,7 @@ Items marked "(planned)" and the module list are a starting point. Add a module 
 
 | Module | Responsibility | May import | Must not import |
 |---|---|---|---|
-| `cli.py` | Parse CLI args, configure logging on `stderr`, wire settings, store, registry, LLM client and agent; pass today's date into the agent; run single or interactive mode; list and delete (`--delete-memory`, after a confirmation) memories; map errors to exit codes. (planned) export (`--export-memories`, JSON without embeddings) and wipe (`--wipe-memories`, after a typed confirmation word) | `agent`, `llm`, `embeddings`, `store`, `profile`, `tools` (`build_default_registry`), `tools._text`, `models`, `config`, `errors` | individual tool modules |
+| `cli.py` | Parse CLI args, configure logging on `stderr`, wire settings, store, registry, LLM client and agent; pass today's date into the agent; run single or interactive mode; list, export (`--export-memories`, JSON without embeddings), and delete (`--delete-memory`, after a confirmation) memories; map errors to exit codes. (planned) wipe (`--wipe-memories`, after a typed confirmation word) | `agent`, `llm`, `embeddings`, `store`, `profile`, `tools` (`build_default_registry`), `tools._text`, `models`, `config`, `errors` | individual tool modules |
 | `agent.py` | Keep immutable message `history` (trimmed to `MAX_HISTORY_TURNS` user turns when sent to the model), expose `SYSTEM_PROMPT`, accept today's date and end the system text with it, call the LLM, dispatch tool requests sequentially, enforce `max_iterations`, stop on a final answer, catch `ToolError` and truncate observations, log one line per step/call | `llm` (`LLMClient`), `logtext`, `models`, `tools.registry`, `errors` | `cli`, `config`, `store`, individual tool modules |
 | `profile.py` | Select up to `MAX_PROFILE_FACTS` active memories (capped per category first) and format them as a labelled data block | `store`, `models`, `tools._text` | `agent`, `llm`, `cli` |
 | `llm.py` | `LLMClient` protocol, the concrete client and `build_llm_client`: build requests, replay thought signatures, enforce timeout and 5 MB response cap, bounded retries, secret-safe error mapping | `httpx`, `models`, `config`, `errors` | `agent`, `tools`, `store` |
@@ -170,7 +170,7 @@ sequenceDiagram
     CLI->>Store: delete the memory and its older versions
 ```
 
-(planned) `--export-memories` (JSON without embeddings) and `--wipe-memories` (typed confirmation word) will also run outside the loop.
+`--export-memories` (JSON without embeddings) runs outside the loop; (planned) `--wipe-memories` (typed confirmation word) will also run outside the loop.
 
 ---
 

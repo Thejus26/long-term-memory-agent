@@ -232,12 +232,14 @@ def _row_to_memory(row: tuple[Any, ...]) -> Memory:
 class MemoryStore:
     """Persistent SQLite store for Study Buddy memories and embeddings."""
 
-    def __init__(self, path: Path, embedder: EmbeddingClient) -> None:
+    def __init__(self, path: Path, embedder: EmbeddingClient, *, check_model: bool = True) -> None:
         self._path = path
         self._embedder = embedder
-        self._conn = self._open_and_init(path, embedder.model_name)
+        self._conn = self._open_and_init(path, embedder.model_name, check_model=check_model)
 
-    def _open_and_init(self, path: Path, model_name: str) -> sqlite3.Connection:
+    def _open_and_init(
+        self, path: Path, model_name: str, *, check_model: bool = True
+    ) -> sqlite3.Connection:
         error_msg = ""
         error_type = ""
         try:
@@ -258,10 +260,11 @@ class MemoryStore:
             conn.execute("PRAGMA journal_mode = DELETE")
             # An existing database is only read, so it opens while another process writes.
             row = None if is_new else _read_model_name_row(conn)
-            if row is None:
+            # Without the model check (export), only a brand-new database is written to.
+            if row is None and (is_new or check_model):
                 row = _create_or_record(conn, model_name)
 
-            if row[0] != model_name:
+            if check_model and row is not None and row[0] != model_name:
                 conn.close()
                 conn = None
                 error_msg = _MODEL_MISMATCH_ERROR_MESSAGE

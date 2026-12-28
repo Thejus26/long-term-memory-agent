@@ -43,9 +43,16 @@ Run from the project root so the default relative `MEMORY_DB` (`data/memory.db`)
 
 # Delete a memory and every older version it replaced (asks for "yes" confirmation; no LLM settings required)
 .\.venv\Scripts\python.exe -m study_buddy --delete-memory <ID>
+
+# Export all memories (active and replaced) as JSON without embeddings:
+.\.venv\Scripts\python.exe -m study_buddy --export-memories
+# PowerShell 5.1 `>` writes UTF-16. The output is pure ASCII, so this file is also valid UTF-8:
+.\.venv\Scripts\python.exe -m study_buddy --export-memories | Set-Content -Encoding ascii data\memories.json
 ```
 
-Note: `--export-memories` and `--wipe-memories` are planned but not yet implemented.
+The export holds everything (active and replaced memories, without embeddings) — keep it safe.
+
+Note: `--wipe-memories` is planned but not yet implemented.
 
 ### Exit codes
 

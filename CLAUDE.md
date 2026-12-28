@@ -10,7 +10,7 @@ A study buddy that saves facts about the user and recalls them in later sessions
 Full scope: `context/project-overview.md`.
 
 ### Scope at a glance
-- **In:** `save_memory` (with `event_date` required for `exam_date`) and `search_memory` tools, a startup profile (today's date given to the model, past exams marked "(past)" and kept, upcoming exams soonest first), superseding outdated facts (reporting replaced facts as outdated), `MAX_HISTORY_TURNS` (10) user-turn cap, CLI list, delete (`--delete-memory`), and (planned) export (`--export-memories`) and wipe (`--wipe-memories`), never-store rules, SQLite with local embeddings, recall across sessions
+- **In:** `save_memory` (with `event_date` required for `exam_date`) and `search_memory` tools, a startup profile (today's date given to the model, past exams marked "(past)" and kept, upcoming exams soonest first), superseding outdated facts (reporting replaced facts as outdated), `MAX_HISTORY_TURNS` (10) user-turn cap, CLI list, export (`--export-memories`), delete (`--delete-memory`), and (planned) wipe (`--wipe-memories`), never-store rules, SQLite with local embeddings, recall across sessions
 - **Out:** document RAG, multi-agent, model-callable delete, automatic expiry, post-session extraction, journaling, file or shell access, web or GUI, voice, multiple users, sync, quizzes, study-plan generation, editing a fact, restoring a replaced fact, memory on/off comparison, agent frameworks (LangGraph, CrewAI, LangChain, LlamaIndex, etc.)
 - **Depends on:** `01-tool-calling-assistant`; retrieval ideas from `04-agentic-rag`
 
