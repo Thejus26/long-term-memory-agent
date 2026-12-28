@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import logging
+import sys
 from copy import deepcopy
 
 from study_buddy.errors import LLMError, MaxIterationsError, ToolError
 from study_buddy.llm import LLMClient
+from study_buddy.logtext import safe_log_text
 from study_buddy.models import Message
 from study_buddy.tools.registry import ToolRegistry
+
+logger = logging.getLogger(__name__)
+
+_TRUNCATION_TEMPLATE = "... [truncated, {dropped} more characters]"
+_MIN_OBSERVATION_CHARS = len(_TRUNCATION_TEMPLATE.format(dropped=sys.maxsize))
 
 
 class Agent:
@@ -27,8 +35,8 @@ class Agent:
             raise ValueError("system_prompt must not be empty.")
         if max_iterations < 1:
             raise ValueError("max_iterations must be at least 1.")
-        if max_observation_chars < 1:
-            raise ValueError("max_observation_chars must be at least 1.")
+        if max_observation_chars < _MIN_OBSERVATION_CHARS:
+            raise ValueError(f"max_observation_chars must be at least {_MIN_OBSERVATION_CHARS}.")
 
         self._llm = llm
         self._registry = registry
@@ -43,6 +51,27 @@ class Agent:
         """Return a read-only snapshot of the conversation history."""
         # Tool arguments are mutable dicts, so copy to keep callers out of the replayed history.
         return tuple(deepcopy(self._history))
+
+    def _truncate_observation(self, text: str, tool_name: str) -> str:
+        """Cut an observation to ``max_observation_chars``, counting the marker inside the limit."""
+        if len(text) <= self._max_observation_chars:
+            return text
+
+        kept = self._max_observation_chars
+        while True:
+            dropped = len(text) - kept
+            marker = _TRUNCATION_TEMPLATE.format(dropped=dropped)
+            new_kept = self._max_observation_chars - len(marker)
+            if new_kept >= kept:
+                break
+            kept = new_kept
+
+        logger.warning(
+            "Truncated tool observation from %s (%d characters dropped).",
+            safe_log_text(tool_name),
+            dropped,
+        )
+        return f"{text[:kept]}{marker}"
 
     def _messages_for_request(self) -> list[Message]:
         """Build the message list to send, prepending the profile to the first user message."""
@@ -84,6 +113,7 @@ class Agent:
                     observation = self._registry.execute(request.name, request.arguments)
                 except ToolError as exc:
                     observation = f"Error: {exc}"
+                observation = self._truncate_observation(observation, request.name)
                 tool_messages.append(
                     Message(role="tool", content=observation, tool_call_id=request.id)
                 )

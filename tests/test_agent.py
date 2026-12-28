@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from study_buddy.agent import Agent
+from study_buddy.agent import _MIN_OBSERVATION_CHARS, Agent
 from study_buddy.models import LLMResponse, Message, ToolRequest, ToolSchema
 from study_buddy.tools.registry import ToolFunction, ToolRegistry
 from tests.fakes import FakeLLM, assert_history_valid
@@ -315,8 +315,13 @@ def test_invalid_init_raises_value_error(
         )
 
 
-def test_limits_of_one_are_accepted() -> None:
-    _make_agent(FakeLLM([]), _make_registry(), max_iterations=1, max_observation_chars=1)
+def test_minimum_limits_are_accepted() -> None:
+    _make_agent(
+        FakeLLM([]),
+        _make_registry(),
+        max_iterations=1,
+        max_observation_chars=_MIN_OBSERVATION_CHARS,
+    )
 
 
 @pytest.mark.parametrize("bad_input", ["", "   ", "\n\t"])
