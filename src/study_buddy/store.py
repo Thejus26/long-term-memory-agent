@@ -6,7 +6,7 @@ import logging
 import math
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, NoReturn, TypeVar
 
@@ -32,6 +32,7 @@ _READONLY_ERROR_MESSAGE = "The memory store is read-only."
 _MODEL_MISMATCH_ERROR_MESSAGE = "The memory store uses a different embedding model."
 _BAD_REPLACES_ID_ERROR_MESSAGE = "Cannot replace the requested memory."
 _STORE_ERROR_MESSAGE = "Memory store operation failed."
+_BAD_EVENT_DATE_ERROR_MESSAGE = "The event date must be a date without a time."
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS memories (
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS memories (
     category TEXT NOT NULL,
     created_at TEXT NOT NULL,
     superseded_by INTEGER,
+    event_date TEXT,
     embedding BLOB NOT NULL
 );
 
@@ -58,7 +60,7 @@ WITH RECURSIVE chain(id) AS (
 """
 
 _VERSIONS_SQL = (
-    _CHAIN_CTE_SQL + "SELECT id, text, category, created_at, superseded_by"  # noqa: S608
+    _CHAIN_CTE_SQL + "SELECT id, text, category, created_at, superseded_by, event_date"  # noqa: S608
     " FROM memories WHERE id IN (SELECT id FROM chain) ORDER BY id DESC"
 )
 # Reads IDs only, so a row whose text cannot be decoded can still be deleted.
@@ -119,13 +121,14 @@ def _is_bindable_id(memory_id: int) -> bool:
 
 def _row_to_memory(row: tuple[Any, ...]) -> Memory:
     """Convert a SQLite row tuple into a frozen Memory model."""
-    memory_id, text, category_value, created_at_iso, superseded_by = row
+    memory_id, text, category_value, created_at_iso, superseded_by, event_date_iso = row
     return Memory(
         id=int(memory_id),
         text=str(text),
         category=Category(category_value),
         created_at=datetime.fromisoformat(created_at_iso),
         superseded_by=int(superseded_by) if superseded_by is not None else None,
+        event_date=date.fromisoformat(event_date_iso) if event_date_iso is not None else None,
     )
 
 
@@ -191,13 +194,23 @@ class MemoryStore:
             _raise_store_error(_OPEN_ERROR_MESSAGE, "NoConnection")
         return conn
 
-    def save(self, text: str, category: Category, replaces_id: int | None = None) -> Memory:
+    def save(
+        self,
+        text: str,
+        category: Category,
+        replaces_id: int | None = None,
+        event_date: date | None = None,
+    ) -> Memory:
         """Embed and persist a memory, optionally superseding an active memory."""
         if replaces_id is not None and not _is_bindable_id(replaces_id):
             _raise_store_error(_BAD_REPLACES_ID_ERROR_MESSAGE, "InvalidReplacesId")
+        # A datetime passes the date type check, but its isoformat() cannot be read back.
+        if isinstance(event_date, datetime):
+            _raise_store_error(_BAD_EVENT_DATE_ERROR_MESSAGE, "InvalidEventDate")
         # Embed before opening the write transaction so a slow or failed call holds no lock.
         embedding_blob = _encode_embedding(self._embedder.embed_passage(text))
         created_at = datetime.now(timezone.utc)
+        event_date_iso = event_date.isoformat() if event_date is not None else None
 
         def insert() -> int | None:
             self._conn.execute("BEGIN IMMEDIATE")
@@ -209,9 +222,10 @@ class MemoryStore:
                 if row is None or row[0] is not None:
                     return None
             cursor = self._conn.execute(
-                "INSERT INTO memories (text, category, created_at, superseded_by, embedding)"
-                " VALUES (?, ?, ?, NULL, ?)",
-                (text, category.value, created_at.isoformat(), embedding_blob),
+                "INSERT INTO memories"
+                " (text, category, created_at, superseded_by, event_date, embedding)"
+                " VALUES (?, ?, ?, NULL, ?, ?)",
+                (text, category.value, created_at.isoformat(), event_date_iso, embedding_blob),
             )
             if cursor.lastrowid is None:
                 raise sqlite3.OperationalError("insert did not return row id")
@@ -232,12 +246,13 @@ class MemoryStore:
             category=category,
             created_at=created_at,
             superseded_by=None,
+            event_date=event_date,
         )
 
     def find_active_by_text(self, text: str) -> Memory | None:
         """Return an active memory matching the exact text (case-sensitive), if any."""
         found = self._fetch_memories(
-            "SELECT id, text, category, created_at, superseded_by"
+            "SELECT id, text, category, created_at, superseded_by, event_date"
             " FROM memories WHERE text = ? AND superseded_by IS NULL"
             " ORDER BY id DESC LIMIT 1",
             (text,),
@@ -263,7 +278,7 @@ class MemoryStore:
 
         def score() -> list[tuple[Memory, float]]:
             rows = self._conn.execute(
-                "SELECT id, text, category, created_at, superseded_by, embedding"
+                "SELECT id, text, category, created_at, superseded_by, event_date, embedding"
                 " FROM memories WHERE superseded_by IS NULL"
             ).fetchall()
             scored: list[tuple[Memory, float]] = []
@@ -283,14 +298,15 @@ class MemoryStore:
     def active(self) -> list[Memory]:
         """Return all active (non-superseded) memories in ID order."""
         return self._fetch_memories(
-            "SELECT id, text, category, created_at, superseded_by"
+            "SELECT id, text, category, created_at, superseded_by, event_date"
             " FROM memories WHERE superseded_by IS NULL ORDER BY id ASC"
         )
 
     def list_all(self) -> list[Memory]:
         """Return all memories (active and superseded) in ID order."""
         return self._fetch_memories(
-            "SELECT id, text, category, created_at, superseded_by FROM memories ORDER BY id ASC"
+            "SELECT id, text, category, created_at, superseded_by, event_date"
+            " FROM memories ORDER BY id ASC"
         )
 
     def versions(self, memory_id: int) -> list[Memory]:

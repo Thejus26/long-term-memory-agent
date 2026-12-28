@@ -40,6 +40,7 @@ def test_memory_construction_equality_and_frozen() -> None:
     )
     assert m1 == m2
     assert m1.superseded_by is None
+    assert m1.event_date is None
     with pytest.raises(FrozenInstanceError):
         m1.text = "Changed"  # type: ignore[misc]
 

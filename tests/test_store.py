@@ -6,6 +6,7 @@ import logging
 import random
 import sqlite3
 from collections.abc import Callable
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -551,3 +552,95 @@ def test_deleted_content_absent_after_many_rows(db_path: Path) -> None:
         if memory.id in deleted:
             assert memory.text[:9].encode() not in data
             assert blobs[memory.id] not in data
+
+
+def test_event_date_round_trip_after_reopen(db_path: Path) -> None:
+    past = date(2020, 1, 15)
+    future = date(2030, 6, 30)
+    store = MemoryStore(db_path, FakeEmbedder())
+    saved_past = store.save("Past exam was done", Category.EXAM_DATE, event_date=past)
+    saved_future = store.save("Future exam coming up", Category.EXAM_DATE, event_date=future)
+    saved_none = store.save("Undated goal", Category.GOAL)
+    store.close()
+
+    reopened = MemoryStore(db_path, FakeEmbedder())
+    try:
+        items = reopened.list_all()
+        assert items == [saved_past, saved_future, saved_none]
+        assert items[0].event_date == past
+        assert items[1].event_date == future
+        assert items[2].event_date is None
+    finally:
+        reopened.close()
+
+
+def test_event_date_returned_by_all_queries_and_replacement(db_path: Path) -> None:
+    old_date = date(2027, 3, 10)
+    new_date = date(2027, 3, 17)
+    store = MemoryStore(db_path, FakeEmbedder())
+    try:
+        first = store.save("Physics midterm", Category.EXAM_DATE, event_date=old_date)
+        second = store.save(
+            "Physics midterm",
+            Category.EXAM_DATE,
+            replaces_id=first.id,
+            event_date=new_date,
+        )
+
+        found = store.find_active_by_text("Physics midterm")
+        assert found is not None
+        assert found.id == second.id
+        assert found.event_date == new_date
+
+        active_items = store.active()
+        assert len(active_items) == 1
+        assert active_items[0].event_date == new_date
+
+        search_items = store.search("Physics midterm", top_k=5)
+        assert len(search_items) == 1
+        assert search_items[0][0].event_date == new_date
+
+        all_items = store.list_all()
+        assert [(m.id, m.event_date) for m in all_items] == [
+            (first.id, old_date),
+            (second.id, new_date),
+        ]
+
+        chain = store.versions(second.id)
+        assert [(m.id, m.event_date) for m in chain] == [
+            (second.id, new_date),
+            (first.id, old_date),
+        ]
+    finally:
+        store.close()
+
+
+def test_save_rejects_datetime_event_date(db_path: Path) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    try:
+        with pytest.raises(MemoryStoreError, match="must be a date without a time"):
+            store.save("Timed exam", Category.EXAM_DATE, event_date=datetime(2027, 3, 10, 9, 0))
+        assert store.list_all() == []
+    finally:
+        store.close()
+
+
+# The non-text case is a BLOB: a TEXT column would turn a number into a string.
+@pytest.mark.parametrize("bad_value", ["not-a-date", b"2027-03-10"])
+def test_bad_stored_event_date_raises_corrupt_store_error(
+    db_path: Path, bad_value: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = MemoryStore(db_path, FakeEmbedder())
+    try:
+        memory = store.save("Bad date row", Category.EXAM_DATE, event_date=date(2027, 3, 10))
+        store._conn.execute(  # noqa: SLF001
+            "UPDATE memories SET event_date = ? WHERE id = ?",
+            (bad_value, memory.id),
+        )
+        _assert_safe_error(
+            store.active,
+            "The memory store is corrupt or not a valid database.",
+            caplog,
+        )
+    finally:
+        store.close()

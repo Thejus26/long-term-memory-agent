@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Any, Literal
 
@@ -27,6 +27,7 @@ class Memory:
     category: Category
     created_at: datetime
     superseded_by: int | None = None
+    event_date: date | None = None
 
 
 @dataclass(frozen=True)
