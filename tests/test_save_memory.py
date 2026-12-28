@@ -50,7 +50,11 @@ def test_replace_supersedes_old_fact(tmp_path: Path) -> None:
         event_date="2027-01-16",
     )
 
-    assert result == f"Saved memory 2 (exam_date). It replaces memory {old.id}."
+    assert result == (
+        f"Saved memory 2 (exam_date). Memory {old.id} is now outdated: do not use its value."
+    )
+    assert "Exam is on Monday" not in result
+    assert "Exam is on Wednesday" not in result
     active = store.active()
     assert [m.id for m in active] == [2]
     all_memories = {m.id: m for m in store.list_all()}
@@ -69,7 +73,9 @@ def test_replace_accepts_integral_float_id(tmp_path: Path) -> None:
         event_date="2027-01-18",
     )
 
-    assert result == f"Saved memory 2 (exam_date). It replaces memory {old.id}."
+    assert result == (
+        f"Saved memory 2 (exam_date). Memory {old.id} is now outdated: do not use its value."
+    )
 
 
 def test_exam_date_without_date_raises_and_writes_nothing(tmp_path: Path) -> None:
@@ -133,7 +139,10 @@ def test_moved_date_with_replaces_id_supersedes(tmp_path: Path) -> None:
         event_date="2027-01-21",
     )
 
-    assert result == f"Saved memory 2 (exam_date). It replaces memory {old.id}."
+    assert result == (
+        f"Saved memory 2 (exam_date). Memory {old.id} is now outdated: do not use its value."
+    )
+    assert "Physics exam" not in result
     active = store.active()
     assert len(active) == 1
     assert active[0].event_date == date(2027, 1, 21)

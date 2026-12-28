@@ -160,7 +160,7 @@ def make_save_memory(store: MemoryStore, max_chars: int, max_saves: int) -> Tool
         if replaces_id_int is not None:
             return (
                 f"Saved memory {saved.id} ({saved.category.value}). "
-                f"It replaces memory {replaces_id_int}."
+                f"Memory {replaces_id_int} is now outdated: do not use its value."
             )
         return f"Saved memory {saved.id} ({saved.category.value})."
 
