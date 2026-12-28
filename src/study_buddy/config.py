@@ -229,16 +229,25 @@ def _validate_memory_db(raw_path: str | None) -> Path:
     return resolved
 
 
-def load_settings(env_file: Path = Path(".env")) -> Settings:
-    """Load and validate Settings from `.env` and process environment variables."""
+def load_settings(env_file: Path = Path(".env"), *, require_llm: bool = True) -> Settings:
+    """Load and validate Settings from `.env` and process environment variables.
+
+    When ``require_llm`` is False, ``LLM_API_KEY``, ``LLM_BASE_URL``, and
+    ``MODEL_NAME`` are optional (used by local memory-only CLI commands).
+    """
     file_values = _read_env_file(env_file)
     env = os.environ
 
-    llm_api_key = _require_str("LLM_API_KEY", file_values, env)
-    if not llm_api_key.isascii():
-        raise ConfigError("LLM_API_KEY must contain only ASCII characters.")
-    llm_base_url = _validate_base_url(_require_str("LLM_BASE_URL", file_values, env))
-    model_name = _require_str("MODEL_NAME", file_values, env)
+    if require_llm:
+        llm_api_key = _require_str("LLM_API_KEY", file_values, env)
+        if not llm_api_key.isascii():
+            raise ConfigError("LLM_API_KEY must contain only ASCII characters.")
+        llm_base_url = _validate_base_url(_require_str("LLM_BASE_URL", file_values, env))
+        model_name = _require_str("MODEL_NAME", file_values, env)
+    else:
+        llm_api_key = ""
+        llm_base_url = ""
+        model_name = ""
 
     embedding_model = _get_raw("EMBEDDING_MODEL", file_values, env) or DEFAULT_EMBEDDING_MODEL
     memory_db = _validate_memory_db(_get_raw("MEMORY_DB", file_values, env))

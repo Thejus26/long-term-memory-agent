@@ -1,18 +1,85 @@
-# Current Feature
+# Current Feature: cli
 
 <!-- Loaded by /feature load -->
 
+Spec: `context/specs/28-cli.md`. Branch: `feature/cli`. Estimate: 9.5 h.
+
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Measurable criteria and deliverables for the active feature -->
+### Deliverables
+1. `src/study_buddy/cli.py`: parsing, wiring, single and interactive chat, logging setup, list, delete, exit codes.
+2. `src/study_buddy/__main__.py`: calls `cli.main()` and exits with its return value.
+3. `tests/test_cli.py`: offline tests with fakes and `tmp_path`.
+
+### Command line
+```text
+study_buddy [-v | -vv] ["<request>"]
+study_buddy --list-memories
+study_buddy --delete-memory <id>
+```
+`main(argv: list[str] | None = None) -> int`
+
+### Behaviour
+- With a request: answer once, exit 0. Without: interactive chat; `exit`, `quit` or end of input ends it; blank input is ignored.
+- Profile and today's date are read once at session start.
+- Model text is cleaned of control characters before printing, keeping line breaks.
+- Only `cli.py` configures logging, to `stderr`: default WARNING, `-v` INFO, `-vv` DEBUG. Call `quiet_http_client_loggers()`.
+- List: ID, category, date, cleaned text; replaced facts marked with the new ID. Empty database: normal message, exit 0.
+- Delete: show the memory and every older version that will go, then ask. Only `yes` (any case, outer spaces ignored) deletes. Unknown ID: message, exit 2.
+
+### Errors and exit codes
+| Code | Cause |
+|---|---|
+| 0 | ok, including a refused delete |
+| 1 | `LLMError` |
+| 2 | usage error (two flags, flag with a request, non-numeric ID) or unknown ID |
+| 3 | `ConfigError` |
+| 4 | `MaxIterationsError` |
+| 5 | `MemoryStoreError`, or an `EmbeddingError` that escapes |
+| 130 | `Ctrl+C` (at the confirmation nothing is deleted) |
+
+- One line to `stderr`: never a traceback, key or host path. An unexpected error prints one generic line; its traceback shows only with `-vv`.
+- Interactive mode: `LLMError` and `MaxIterationsError` are reported and the chat goes on. `ConfigError` and a startup `MemoryStoreError` end it.
+
+### Test scenarios
+- Single question: answer printed, exit 0; profile reaches the fake LLM.
+- Interactive: several turns, blank input not sent, `exit`, `quit` and end of input all end it.
+- `LLMError` / `MaxIterationsError` mid-chat: reported, next turn still works.
+- `-v` / `-vv` levels; `httpx` and `httpcore` stay at WARNING.
+- List: control characters removed, replaced fact marked, empty database.
+- Delete: `yes` / ` YES ` removes the whole chain; `n`, blank, end of input and `Ctrl+C` change nothing; unknown ID exits 2.
+- Each exit code; argument errors; no key or path in output.
+- Non-ASCII text on a narrow console encoding is replaced, not a crash.
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements -->
+### Signatures to wire (read from the code; no graphify graph exists)
+- `load_settings(env_file: Path = Path(".env")) -> Settings`
+- `FastEmbedClient(model_name, cache_dir=DEFAULT_MODEL_CACHE_DIR)` (lazy: no model load until first embed)
+- `MemoryStore(path: Path, embedder)`; `.list_all()`, `.versions(memory_id)` (newest first, `[]` if unknown), `.delete(memory_id) -> list[int]`, `.close()`
+- `build_default_registry(settings, store) -> ToolRegistry`
+- `build_llm_client(settings, http_client=None, sleep=time.sleep) -> LLMClient`
+- `llm.quiet_http_client_loggers() -> None`
+- `build_profile(store, max_facts, max_chars, max_per_category, today) -> str | None`
+- `Agent(llm, registry, *, system_prompt=SYSTEM_PROMPT, max_iterations, max_observation_chars, max_history_turns, today, profile)`; `.run(user_input) -> str`
+- `tools._text.clean_text(text, max_chars)` collapses all whitespace: fine for list and delete lines, not for model answers, which need a line-preserving cleaner in `cli.py`.
+
+### Boundaries
+- Only `cli.py` prints, prompts, configures logging and calls `delete`. No SQL outside `store.py`.
+- Standard library only (`argparse`, `logging`). No new dependency.
+- Non-goals: export (spec 33), wipe-all (spec 34), web or GUI, editing or restoring a fact, saved chat history.
+- `argparse` raises `SystemExit` on usage errors and `--help`; `main` must turn that into a return value.
+
+### To settle at start
+- **List and delete without a Gemini key** (open in spec 28, recommended): `load_settings` currently requires `LLM_API_KEY`, `LLM_BASE_URL` and `MODEL_NAME`, so this needs a change in `config.py`, outside the spec's file list.
+- **Embedding model change** (open, spec 07): `MemoryStore` raises on a mismatch, so list and delete are blocked too.
+- **Saved facts after an API error** (open, spec 22): recommended, not in the roadmap.
+- **`-vv` traceback**: may contain host paths, against the "never a path" rule. The spec infers it is allowed with `-vv`.
+- **History after a failed turn**: check that the next request is still valid after `LLMError` or `MaxIterationsError`.
 
 ## History
 
