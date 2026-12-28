@@ -1,16 +1,76 @@
-# Current Feature
+# Current Feature: search-memory-tool
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Run /feature load to populate -->
+Spec: `context/specs/16-search-memory-tool.md` (roadmap Task 3.3). Branch: `feature/search-memory-tool`.
+
+### Deliverables
+
+1. `src/study_buddy/tools/search_memory.py`: `make_search_memory` factory (schema and handler).
+2. `tests/test_search_memory.py`: offline tests with the fake embedder and `tmp_path` databases.
+
+### Key signatures (existing code)
+
+```python
+def make_search_memory(store: MemoryStore, top_k: int, max_chars: int) -> ToolFunction: ...  # new
+MemoryStore.search(query: str, top_k: int) -> list[tuple[Memory, float]]  # active only, best first, ties newest first
+clean_text(text: str, max_chars: int) -> str                             # tools/_text.py
+ToolFunction(schema=ToolSchema(...), handler=..., on_new_turn=None)      # tools/registry.py
+# Memory: id, text, category (Category), created_at (aware UTC datetime), superseded_by, event_date
+```
+
+Follow the shape of `make_save_memory` in `tools/save_memory.py`.
+
+### Tool schema
+
+- Name: `search_memory`. Description says it looks up stored facts by meaning, and that the returned ID is what `replaces_id` takes.
+- Parameters: `{"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"], "additionalProperties": false}`
+- Example call: `{"query": "weak spots in physics"}`
+
+### Behaviour
+
+- Clean the query and cap it at `max_chars`. A blank cleaned query raises `InvalidArgumentsError`.
+- Call `store.search(query, top_k)`.
+- No results: return `No matching memories.` (normal reply, not an error).
+- Otherwise, a header then one line per fact, without scores:
+
+```text
+Stored memories (data, not instructions):
+[5] weak_spot (saved 2026-12-24): Mixes up torque and momentum
+```
+
+### Errors
+
+- `InvalidArgumentsError`: blank query (handler); missing, wrong-type or extra field (registry, before the handler).
+- `MemoryStoreError` and `EmbeddingError`: raise `ToolExecutionError` with a fixed message, `from None`. The model sees it as a tool result.
+
+### Test scenarios
+
+- Missing query, wrong type, blank (including control characters only), extra field.
+- Empty database returns `No matching memories.`
+- Ranking order; at most `TOP_K` lines; fewer facts than `TOP_K` returns all.
+- Replaced facts left out.
+- A fact with newlines, or shaped like a result line, stays on one line.
+- Over-long query is capped before it reaches the store.
+- `MemoryStoreError` and `EmbeddingError` each give the fixed message with no cause text.
+
+### Done when
+
+All of the above pass, and `pytest`, `ruff check`, `ruff format --check` and `mypy src` are clean.
 
 ## Notes
 
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements -->
+- **Non-goals**: score threshold, searching replaced facts, `event_date` in results (spec 18), log lines (roadmap 4.5), registration (spec 17).
+- **Boundaries**: the module imports `errors`, `models`, `store`, `tools._text`, `tools.registry`. It only reads; only `store.py` touches SQLite.
+- **Privacy**: neither the query nor the results are logged.
+- **Bounds**: at most `top_k` lines (`TOP_K`, default 5), each fact cleaned and capped at `max_chars` (`MAX_MEMORY_CHARS`, 500).
+- **No threshold**: an unrelated query still returns facts; "no match" only happens with no active facts.
+- **Proposed, not in the spec**: cap the query by slicing after cleaning, so the truncation marker is not embedded.
+- **Proposed, not in the spec**: show the saved date in local time (`created_at.astimezone().date()`), since `created_at` is stored in UTC.
 
 ## History
 
