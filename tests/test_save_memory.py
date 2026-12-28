@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -39,13 +40,14 @@ def test_save_returns_new_id_and_persists(tmp_path: Path) -> None:
 
 def test_replace_supersedes_old_fact(tmp_path: Path) -> None:
     store = _make_store(tmp_path)
-    old = store.save("Exam is on Monday", Category.EXAM_DATE)
+    old = store.save("Exam is on Monday", Category.EXAM_DATE, event_date=date(2027, 1, 14))
     tool = make_save_memory(store, max_chars=200, max_saves=5)
 
     result = tool.handler(
         text="Exam is on Wednesday",
         category="exam_date",
         replaces_id=old.id,
+        event_date="2027-01-16",
     )
 
     assert result == f"Saved memory 2 (exam_date). It replaces memory {old.id}."
@@ -57,16 +59,189 @@ def test_replace_supersedes_old_fact(tmp_path: Path) -> None:
 
 def test_replace_accepts_integral_float_id(tmp_path: Path) -> None:
     store = _make_store(tmp_path)
-    old = store.save("Exam is on Monday", Category.EXAM_DATE)
+    old = store.save("Exam is on Monday", Category.EXAM_DATE, event_date=date(2027, 1, 14))
     tool = make_save_memory(store, max_chars=200, max_saves=5)
 
     result = tool.handler(
         text="Exam is on Friday",
         category="exam_date",
         replaces_id=float(old.id),
+        event_date="2027-01-18",
     )
 
     assert result == f"Saved memory 2 (exam_date). It replaces memory {old.id}."
+
+
+def test_exam_date_without_date_raises_and_writes_nothing(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    with pytest.raises(InvalidArgumentsError):
+        tool.handler(text="Physics exam", category="exam_date")
+
+    assert store.list_all() == []
+
+
+@pytest.mark.parametrize(
+    "bad_date",
+    ["2027-02-30", "2027-02-29", "14/01/2027", "20270114", "2027-W02-4"],
+)
+def test_invalid_event_date_raises_without_echoing_or_writing(
+    tmp_path: Path, bad_date: str
+) -> None:
+    store = _make_store(tmp_path)
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    with pytest.raises(InvalidArgumentsError) as exc_info:
+        tool.handler(text="Physics exam", category="exam_date", event_date=bad_date)
+
+    assert bad_date not in str(exc_info.value)
+    assert store.list_all() == []
+
+
+def test_past_date_and_optional_date_on_non_exam(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    assert (
+        tool.handler(text="Old physics exam", category="exam_date", event_date="2020-05-01")
+        == "Saved memory 1 (exam_date)."
+    )
+    assert (
+        tool.handler(text="Finish chapter 3", category="goal", event_date="2027-01-10")
+        == "Saved memory 2 (goal)."
+    )
+    assert tool.handler(text="Prefers morning study", category="preference") == (
+        "Saved memory 3 (preference)."
+    )
+
+    by_id = {m.id: m for m in store.active()}
+    assert by_id[1].event_date == date(2020, 5, 1)
+    assert by_id[2].event_date == date(2027, 1, 10)
+    assert by_id[3].event_date is None
+
+
+def test_moved_date_with_replaces_id_supersedes(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    old = store.save("Physics exam", Category.EXAM_DATE, event_date=date(2027, 1, 14))
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    result = tool.handler(
+        text="Physics exam",
+        category="exam_date",
+        replaces_id=old.id,
+        event_date="2027-01-21",
+    )
+
+    assert result == f"Saved memory 2 (exam_date). It replaces memory {old.id}."
+    active = store.active()
+    assert len(active) == 1
+    assert active[0].event_date == date(2027, 1, 21)
+    recalled = [m.event_date for m, _ in store.search("Physics exam", 5)]
+    assert recalled == [date(2027, 1, 21)]
+
+
+def test_moved_date_without_replaces_id_refuses_and_writes_nothing(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    existing = store.save("Physics exam", Category.EXAM_DATE, event_date=date(2027, 1, 14))
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    result = tool.handler(
+        text="Physics exam",
+        category="exam_date",
+        event_date="2027-01-21",
+    )
+
+    assert result == (
+        f"Not saved: memory {existing.id} has this text with date 2027-01-14. "
+        f"Pass replaces_id={existing.id} if it moved, or use different wording."
+    )
+    assert [m.id for m in store.active()] == [existing.id]
+
+
+def test_moved_date_from_undated_memory_without_replaces_id(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    existing = store.save("Finish chapter 3", Category.GOAL)
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    result = tool.handler(
+        text="Finish chapter 3",
+        category="goal",
+        event_date="2027-01-21",
+    )
+
+    assert result == (
+        f"Not saved: memory {existing.id} has this text with no date. "
+        f"Pass replaces_id={existing.id} if it moved, or use different wording."
+    )
+    assert [m.id for m in store.active()] == [existing.id]
+
+
+def test_same_text_and_same_date_reports_already_saved(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    existing = store.save("Physics exam", Category.EXAM_DATE, event_date=date(2027, 1, 14))
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    result = tool.handler(
+        text="Physics exam",
+        category="exam_date",
+        event_date="2027-01-14",
+    )
+
+    assert result == f"Already saved as memory {existing.id}. Nothing changed."
+    assert len(store.list_all()) == 1
+
+
+@pytest.mark.parametrize("use_replaces_id", [False, True])
+def test_omitted_date_does_not_drop_stored_date(tmp_path: Path, use_replaces_id: bool) -> None:
+    store = _make_store(tmp_path)
+    existing = store.save("Finish chapter 3", Category.GOAL, event_date=date(2027, 1, 10))
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+    before = store.list_all()
+
+    result = tool.handler(
+        text="Finish chapter 3",
+        category="goal",
+        replaces_id=existing.id if use_replaces_id else None,
+    )
+
+    assert result == (
+        f"Not saved: memory {existing.id} has this text with date 2027-01-10. "
+        "Pass event_date=2027-01-10 to keep it, or a new event_date with "
+        f"replaces_id={existing.id} if it moved."
+    )
+    assert store.list_all() == before
+
+
+def test_moved_date_with_different_replaces_id_refuses(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    physics = store.save("Physics exam", Category.EXAM_DATE, event_date=date(2027, 1, 14))
+    chemistry = store.save("Chemistry exam", Category.EXAM_DATE, event_date=date(2027, 1, 15))
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+    before = store.list_all()
+
+    result = tool.handler(
+        text="Physics exam",
+        category="exam_date",
+        replaces_id=chemistry.id,
+        event_date="2027-01-21",
+    )
+
+    assert result.startswith(f"Not saved: memory {physics.id} has this text with date 2027-01-14.")
+    assert store.list_all() == before
+
+
+def test_text_containing_a_date_is_not_refused_as_sensitive(tmp_path: Path) -> None:
+    store = _make_store(tmp_path)
+    tool = make_save_memory(store, max_chars=200, max_saves=5)
+
+    result = tool.handler(
+        text="Physics exam on 2027-01-14",
+        category="exam_date",
+        event_date="2027-01-14",
+    )
+
+    assert result == "Saved memory 1 (exam_date)."
 
 
 def test_duplicate_without_replaces_id(tmp_path: Path) -> None:

@@ -60,7 +60,15 @@ def make_search_memory(store: MemoryStore, top_k: int, max_chars: int) -> ToolFu
         for memory, _score in results:
             saved_date = memory.created_at.astimezone().date().isoformat()
             fact_text = clean_text(memory.text, max_chars)
-            lines.append(f"[{memory.id}] {memory.category.value} (saved {saved_date}): {fact_text}")
+            if memory.event_date is not None:
+                lines.append(
+                    f"[{memory.id}] {memory.category.value} {memory.event_date.isoformat()} "
+                    f"(saved {saved_date}): {fact_text}"
+                )
+            else:
+                lines.append(
+                    f"[{memory.id}] {memory.category.value} (saved {saved_date}): {fact_text}"
+                )
         return "\n".join(lines)
 
     schema = ToolSchema(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -81,6 +82,20 @@ def test_empty_database_returns_no_matching_memories(tmp_path: Path) -> None:
     registry, _store, _embedder = _build_registry(tmp_path)
     result = registry.execute("search_memory", {"query": "torque momentum"})
     assert result == "No matching memories."
+
+
+def test_dated_and_undated_lines_formatted_correctly(tmp_path: Path) -> None:
+    registry, store, _embedder = _build_registry(tmp_path, top_k=5)
+    dated = store.save("Physics exam", Category.EXAM_DATE, event_date=date(2027, 1, 21))
+    undated = store.save("Physics weak spot", Category.WEAK_SPOT)
+
+    result = registry.execute("search_memory", {"query": "physics"})
+    lines = result.splitlines()
+    saved_dated = dated.created_at.astimezone().date().isoformat()
+    saved_undated = undated.created_at.astimezone().date().isoformat()
+
+    assert f"[{dated.id}] exam_date 2027-01-21 (saved {saved_dated}): Physics exam" in lines
+    assert f"[{undated.id}] weak_spot (saved {saved_undated}): Physics weak spot" in lines
 
 
 def _result_ids(result: str) -> list[int]:
