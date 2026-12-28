@@ -112,7 +112,7 @@ Items marked "(planned)" and the module list are a starting point. Add a module 
 | `privacy.py` | Detect recognizable secrets and sensitive patterns | stdlib | everything else in the package |
 | `logtext.py` | `safe_log_text`: sanitize untrusted strings for single-line, bounded logging | stdlib | `agent`, `llm`, `tools`, `cli` |
 | `models.py` | Shared data types | stdlib | everything else in the package |
-| `tools/registry.py` | `ToolRegistry` and `ToolFunction`: store schemas/handlers, look up by name, validate arguments with `jsonschema.Draft202012Validator`, convert failures to `ToolError` subclasses | `jsonschema`, `models`, `errors` | `agent`, `llm`, individual tool modules |
+| `tools/registry.py` | `ToolRegistry` and `ToolFunction`: store schemas/handlers, look up by name, validate arguments with `jsonschema.Draft202012Validator`, convert failures to `ToolError` subclasses, and run `on_new_turn` callbacks via `start_turn()` for per-turn reset | `jsonschema`, `logtext`, `models`, `errors` | `agent`, `llm`, individual tool modules |
 | `tools/__init__.py` | `build_default_registry(...) -> ToolRegistry` (registers only `save_memory`, `search_memory`) | `tools.registry`, the tool modules, `config` | `agent`, `llm` |
 | `tools/_text.py` | `clean_text`: drop control and invisible characters, collapse whitespace, cap length with a truncation marker | stdlib | everything else in the package |
 | `tools/save_memory.py` | Schema and handler: clean, filter, save or supersede, enforce the per-turn limit | `store`, `privacy`, `tools._text`, `models`, `errors` | `agent`, `llm`, `cli` |
