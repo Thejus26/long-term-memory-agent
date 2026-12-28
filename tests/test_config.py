@@ -11,11 +11,13 @@ from study_buddy.config import (
     DEFAULT_LLM_TIMEOUT_SECONDS,
     DEFAULT_MAX_ITERATIONS,
     DEFAULT_MAX_PROFILE_FACTS,
+    DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY,
     DEFAULT_TOP_K,
     MAX_LLM_MAX_RETRIES,
     MAX_LLM_TIMEOUT_SECONDS,
     MAX_MAX_ITERATIONS,
     MAX_MAX_PROFILE_FACTS,
+    MAX_MAX_PROFILE_FACTS_PER_CATEGORY,
     MAX_MEMORY_CHARS,
     MAX_OBSERVATION_CHARS,
     MAX_SAVES_PER_TURN,
@@ -41,6 +43,7 @@ def _clear_known_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "MAX_ITERATIONS",
         "TOP_K",
         "MAX_PROFILE_FACTS",
+        "MAX_PROFILE_FACTS_PER_CATEGORY",
         "LLM_TIMEOUT_SECONDS",
         "LLM_MAX_RETRIES",
     ):
@@ -73,6 +76,7 @@ def test_defaults_with_required_keys_only(tmp_path: Path, monkeypatch: pytest.Mo
     assert settings.max_iterations == DEFAULT_MAX_ITERATIONS
     assert settings.top_k == DEFAULT_TOP_K
     assert settings.max_profile_facts == DEFAULT_MAX_PROFILE_FACTS
+    assert settings.max_profile_facts_per_category == DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY
     assert settings.llm_timeout_seconds == DEFAULT_LLM_TIMEOUT_SECONDS
     assert settings.llm_max_retries == DEFAULT_LLM_MAX_RETRIES
     assert settings.max_observation_chars == MAX_OBSERVATION_CHARS
@@ -151,6 +155,11 @@ def test_missing_or_blank_required_key_raises(
         ("MAX_ITERATIONS", str(MAX_MAX_ITERATIONS + 1)),
         ("TOP_K", str(MAX_TOP_K + 1)),
         ("MAX_PROFILE_FACTS", str(MAX_MAX_PROFILE_FACTS + 1)),
+        ("MAX_PROFILE_FACTS_PER_CATEGORY", "0"),
+        ("MAX_PROFILE_FACTS_PER_CATEGORY", "-1"),
+        ("MAX_PROFILE_FACTS_PER_CATEGORY", "abc"),
+        ("MAX_PROFILE_FACTS_PER_CATEGORY", "1.5"),
+        ("MAX_PROFILE_FACTS_PER_CATEGORY", str(MAX_MAX_PROFILE_FACTS_PER_CATEGORY + 1)),
     ],
 )
 def test_invalid_limits_raise_without_leaking_value(
@@ -376,6 +385,7 @@ def test_optional_overrides_are_applied(tmp_path: Path, monkeypatch: pytest.Monk
         "MAX_ITERATIONS": "3",
         "TOP_K": "4",
         "MAX_PROFILE_FACTS": "6",
+        "MAX_PROFILE_FACTS_PER_CATEGORY": "3",
         "LLM_TIMEOUT_SECONDS": "12.5",
         "LLM_MAX_RETRIES": "1",
     }
@@ -388,6 +398,7 @@ def test_optional_overrides_are_applied(tmp_path: Path, monkeypatch: pytest.Monk
     assert settings.max_iterations == 3
     assert settings.top_k == 4
     assert settings.max_profile_facts == 6
+    assert settings.max_profile_facts_per_category == 3
     assert settings.llm_timeout_seconds == 12.5
     assert settings.llm_max_retries == 1
 
@@ -416,6 +427,12 @@ def test_blank_optional_values_use_defaults(
         ("TOP_K", MAX_TOP_K, "top_k"),
         ("MAX_PROFILE_FACTS", 1, "max_profile_facts"),
         ("MAX_PROFILE_FACTS", MAX_MAX_PROFILE_FACTS, "max_profile_facts"),
+        ("MAX_PROFILE_FACTS_PER_CATEGORY", 1, "max_profile_facts_per_category"),
+        (
+            "MAX_PROFILE_FACTS_PER_CATEGORY",
+            MAX_MAX_PROFILE_FACTS_PER_CATEGORY,
+            "max_profile_facts_per_category",
+        ),
         ("LLM_TIMEOUT_SECONDS", MAX_LLM_TIMEOUT_SECONDS, "llm_timeout_seconds"),
         ("LLM_MAX_RETRIES", MAX_LLM_MAX_RETRIES, "llm_max_retries"),
     ],

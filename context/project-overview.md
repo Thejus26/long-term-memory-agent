@@ -67,5 +67,6 @@ For example: on Monday you say "My physics exam is on 14 January and I keep mixi
 - **Resolved:** Which LLM provider? Google Gemini.
 - **Resolved (2026-12-24):** What is worth remembering? Durable study facts only, in five categories: `goal`, `exam_date`, `weak_spot`, `subject`, `preference`. One-off chat is not saved.
 - **Resolved (2026-12-24):** Which facts go in the startup profile? By category: `goal`, `exam_date`, `weak_spot` first, then `subject` and `preference`, newest first within each except `exam_date` which orders upcoming exams soonest first (past exams after upcoming ones, marked "(past)" and kept), up to `MAX_PROFILE_FACTS`. Predictable and testable.
+- **Resolved (2026-12-28):** May one category fill the whole profile? No. Each category is capped at 2 in a first pass, in category order; a second pass fills any places left from the remaining facts in the same order, so no place is wasted.
 - **Resolved (2026-12-24):** Where does the profile go? A delimited block, labelled as data, in the first user message, so stored text never gets system-role authority.
 - **Resolved (2026-12-24):** How are duplicates and contradictions detected? The model searches first and passes the ID it replaces as `replaces_id`; code only rejects identical active text. Simple and visible; revisit if live runs show skipped searches.

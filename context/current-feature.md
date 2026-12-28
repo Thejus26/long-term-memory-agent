@@ -1,16 +1,62 @@
-# Current Feature
+# Current Feature: profile-category-cap
 
 ## Status
 
-Not Started
+In Progress
 
 ## Goals
 
-<!-- Populated by /feature load -->
+Spec: `context/specs/13-profile-category-cap.md` (roadmap task 2.8, nice-to-have, needs spec 09). Branch: `feature/profile-category-cap`.
+
+Stop one category from filling the whole startup profile. Today, ten saved goals hide an exam date.
+
+### Deliverables
+
+1. **Decision first (2.8.1), made by the user**: show a case with more than ten goals and the options, then record the answer (and the cap number) in `context/project-overview.md`.
+   - Cap each category (recommended by the spec).
+   - Reserve places for exam dates.
+   - Keep the current rule: `profile.py` does not change; only the test is added.
+2. **Change (2.8.2), if a cap is chosen**:
+   - `src/study_buddy/profile.py`: a first pass takes up to the cap from each category in category order; a second pass fills the remaining places from the leftover facts in the same order.
+   - `src/study_buddy/config.py`: cap constant and `Settings` field, validated at load.
+3. `tests/test_profile.py`: cases below.
+4. Keep docs in step: `.env.example`, `context/code-build.md`, `context/coding-standards.md` section on the profile, and `tests/test_config.py` if a setting is added (not in the spec's file list, but they describe `MAX_PROFILE_FACTS`).
+
+### Key signatures
+
+- Now: `build_profile(store: MemoryStore, max_facts: int, max_chars: int) -> str | None` in `profile.py`; sorts `store.active()` by `(_CATEGORY_ORDER[category], -id)`.
+- With a cap: `build_profile(store, max_facts, max_chars, max_per_category: int)` (name inferred). No caller exists yet outside the tests.
+- Config: `_parse_int(..., default=..., minimum=1, maximum=...)`, as for `max_profile_facts` (`DEFAULT_MAX_PROFILE_FACTS = 10`, maximum 50). Env name such as `MAX_PROFILE_FACTS_PER_CATEGORY` (inferred).
+
+### Errors
+
+- Cap of zero or less (or not an integer): `ConfigError` when settings load.
+- `MemoryStoreError` still propagates from `build_profile`.
+
+### Tool schema
+
+Not a tool feature.
+
+### Test scenarios (offline, `tmp_path`, `FakeEmbedder`)
+
+- More than ten goals plus one exam date: the exam date is in the block (or, with no cap chosen, is shown to drop out).
+- Only goals: ten places are still used.
+- Empty categories: no wasted places.
+- Never more than `max_facts` facts.
+- Cap times five below `max_facts`: the second pass fills the rest.
+- Fewer facts than places: all are shown.
+- Same database gives the same block.
+- Cap of 0 or negative raises `ConfigError` (in `tests/test_config.py`).
 
 ## Notes
 
-<!-- Populated by /feature load -->
+- Non-goals: changing `MAX_PROFILE_FACTS`, ranking by meaning or recall count, date ordering (task 4.6).
+- **Decided (2026-12-28, by the user)**: cap each category at 2; the same cap for every category. Recorded in `project-overview.md`, so deliverable 1 is done.
+- With `max_facts = 10`, a cap guarantees every category a place only if the cap is 2 or less (5 x cap <= 10). At 3 or 4, the later categories can still be crowded out in the first pass.
+- Facts that `clean_text` empties must not use up a category's places.
+- Open detail: whether second-pass facts stay grouped with their category in the block (suggested) or are appended after the first pass.
+- Keep the module boundary: `profile.py` imports `store`, `models`, `tools._text`; the cap is passed in, not read from config there.
+- `mypy --strict` passes; the block stays bounded and reproducible.
 
 ## History
 

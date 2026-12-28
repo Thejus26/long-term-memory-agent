@@ -21,6 +21,7 @@ DEFAULT_MEMORY_DB = Path("data/memory.db")
 DEFAULT_MAX_ITERATIONS = 10
 DEFAULT_TOP_K = 5
 DEFAULT_MAX_PROFILE_FACTS = 10
+DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY = 2
 DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
 DEFAULT_LLM_MAX_RETRIES = 2
 
@@ -33,6 +34,7 @@ MAX_LLM_MAX_RETRIES = 5
 MAX_MAX_ITERATIONS = 50
 MAX_TOP_K = 50
 MAX_MAX_PROFILE_FACTS = 50
+MAX_MAX_PROFILE_FACTS_PER_CATEGORY = 50
 
 _WINDOWS_DEVICE_NAMES = frozenset(
     {"CON", "CONIN$", "CONOUT$", "PRN", "AUX", "NUL"}
@@ -58,6 +60,7 @@ class Settings:
     max_iterations: int = DEFAULT_MAX_ITERATIONS
     top_k: int = DEFAULT_TOP_K
     max_profile_facts: int = DEFAULT_MAX_PROFILE_FACTS
+    max_profile_facts_per_category: int = DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY
     llm_timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS
     llm_max_retries: int = DEFAULT_LLM_MAX_RETRIES
     max_observation_chars: int = MAX_OBSERVATION_CHARS
@@ -260,6 +263,14 @@ def load_settings(env_file: Path = Path(".env")) -> Settings:
         minimum=1,
         maximum=MAX_MAX_PROFILE_FACTS,
     )
+    max_profile_facts_per_category = _parse_int(
+        "MAX_PROFILE_FACTS_PER_CATEGORY",
+        file_values,
+        env,
+        default=DEFAULT_MAX_PROFILE_FACTS_PER_CATEGORY,
+        minimum=1,
+        maximum=MAX_MAX_PROFILE_FACTS_PER_CATEGORY,
+    )
     llm_timeout_seconds = _parse_float(
         "LLM_TIMEOUT_SECONDS",
         file_values,
@@ -285,6 +296,7 @@ def load_settings(env_file: Path = Path(".env")) -> Settings:
         max_iterations=max_iterations,
         top_k=top_k,
         max_profile_facts=max_profile_facts,
+        max_profile_facts_per_category=max_profile_facts_per_category,
         llm_timeout_seconds=llm_timeout_seconds,
         llm_max_retries=llm_max_retries,
     )

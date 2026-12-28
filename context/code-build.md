@@ -49,7 +49,7 @@ New-Item -ItemType Directory -Force data   # throwaway data for manual runs
 |---|---|
 | `requirements.txt` | `httpx`, `jsonschema`, `python-dotenv`, `fastembed`, `numpy` (pin exact versions when each package is first added) |
 | `requirements-dev.txt` | `pytest`, `ruff`, `mypy`, `types-jsonschema` (plus stubs for any untyped runtime package) |
-| `.env.example` | Required: `LLM_API_KEY`, `LLM_BASE_URL` (`https://generativelanguage.googleapis.com/v1beta/openai`), `MODEL_NAME` (`gemini-3.5-flash-lite`). Optional, commented: `EMBEDDING_MODEL`, `MEMORY_DB` (`data/memory.db`), `MAX_ITERATIONS`, `TOP_K`, `MAX_PROFILE_FACTS`, `MAX_HISTORY_TURNS` (planned, task 4.7), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` |
+| `.env.example` | Required: `LLM_API_KEY`, `LLM_BASE_URL` (`https://generativelanguage.googleapis.com/v1beta/openai`), `MODEL_NAME` (`gemini-3.5-flash-lite`). Optional, commented: `EMBEDDING_MODEL`, `MEMORY_DB` (`data/memory.db`), `MAX_ITERATIONS`, `TOP_K`, `MAX_PROFILE_FACTS`, `MAX_PROFILE_FACTS_PER_CATEGORY` (`2`), `MAX_HISTORY_TURNS` (planned, task 4.7), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` |
 | `.gitignore` | `.venv/`, `.env`, `.env.*` (`!.env.example`), `data/`, `build/`, `dist/`, `__pycache__/`, `*.pyc`, `.pytest_cache/`, `.ruff_cache/`, `.mypy_cache/`, `graphify-out/`, `*.egg-info/`, `.agents/`, `.claude/` |
 
 The first use of the embedding model downloads it once. Offline tests need no key, no model and no data folder.

@@ -68,7 +68,7 @@ from study_buddy.models import Memory
 2. **No database access outside `store.py`**, and no SQL built from strings: bound parameters only.
 3. **No model-reachable delete or in-place edit of a memory.** Permanent deletion is allowed only in the CLI delete and wipe-all commands (`--delete-memory` after a confirmation, `--wipe-memories` after a typed confirmation word). Adding any other mutating capability needs the user's explicit approval and a change to `project-overview.md` first.
 4. **No bare or silent exception handlers**: `except:` and `except Exception: pass` are forbidden. Catch the narrowest exception, then log with context or re-raise.
-5. **No unbounded loops, waits or payloads**: the agent loop has `MAX_ITERATIONS`; network calls have a timeout; memories are capped by `TOP_K`, `MAX_MEMORY_CHARS`, `MAX_PROFILE_FACTS` and `MAX_SAVES_PER_TURN`.
+5. **No unbounded loops, waits or payloads**: the agent loop has `MAX_ITERATIONS`; network calls have a timeout; memories are capped by `TOP_K`, `MAX_MEMORY_CHARS`, `MAX_PROFILE_FACTS`, `MAX_PROFILE_FACTS_PER_CATEGORY` and `MAX_SAVES_PER_TURN`.
 6. **No `print()` or `breakpoint()` in library code**: only `cli.py` prints (and prompts). Helper scripts in `scripts/` may print.
 7. **No secrets in code, logs, tests, or commits.**
 8. **No absolute host paths in model-visible messages or logs**: use project-relative paths.
@@ -100,7 +100,7 @@ An ID, the fact as one short sentence, a category (`goal`, `exam_date`, `weak_sp
 - **Errors:** `ToolExecutionError`.
 
 ### 4.4 Startup profile
-At most `MAX_PROFILE_FACTS` (10) active memories: `goal`, `exam_date` and `weak_spot` first, then `subject` and `preference`. Within each category, facts are ordered newest first, except `exam_date` which orders upcoming exams soonest first (past exams after upcoming ones, marked `"(past)"` and kept). The block is delimited, labelled as stored data, shows each ID, and goes in the first user message, never the system prompt. With no memories, no block is added.
+At most `MAX_PROFILE_FACTS` (10) active memories: `goal`, `exam_date` and `weak_spot` first, then `subject` and `preference`. Within each category, facts are ordered newest first, except `exam_date` which orders upcoming exams soonest first (past exams after upcoming ones, marked `"(past)"` and kept). Each category takes at most `MAX_PROFILE_FACTS_PER_CATEGORY` (2) places in a first pass; a second pass fills the places left from the remaining facts in the same order, and the block stays grouped by category. The block is delimited, labelled as stored data, shows each ID, and goes in the first user message, never the system prompt. With no memories, no block is added.
 
 Today's date is separate from the block: the `system` text ends with it on every model call, with or without memories. It is the app's own value; stored text never goes into `system`.
 
